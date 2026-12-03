@@ -48,7 +48,7 @@ export function initContactForm() {
     });
   });
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     let valid = true;
     let firstInvalid = null;
@@ -71,7 +71,7 @@ export function initContactForm() {
     const dateVal = dateEl.value;
     const msgVal = msgEl.value.trim();
 
-    addInquiry({
+    await addInquiry({
       name: nameVal,
       phone: phoneVal,
       date: dateVal,

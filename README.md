@@ -1,38 +1,47 @@
 # Shubh Mangalam Decor
 
-Modularized web project refactored from `d:\wedding-decor.html`.
+Full-stack wedding & event decorations web application with a storefront (`index.html`), responsive Admin Panel (`admin.html`), and Node/Express API + media upload backend.
 
 ## File Structure
 
 ```text
 shubh-mangalam-decor/
-├── index.html                 # Main HTML5 document & SVG symbols
-├── package.json               # Project scripts & devDependencies (vite, eslint, html-validate)
-├── eslint.config.js           # ESLint flat config for src/js
-├── .htmlvalidate.json         # HTML validation rules
-├── ANALYSIS.md                # Detailed code analysis of d:\wedding-decor.html
-├── README.md                  # Usage & structure guide
-└── src/
-    ├── styles/
-    │   ├── tokens.css         # CSS variables, dark mode, base typography & reset
-    │   ├── layout.css         # Header, menu, hero, sections, footer, overlays, splash
-    │   ├── components.css     # Cards, masonry, forms, review modal/carousel, lightbox, cat widget
-    │   └── responsive.css     # Responsive breakpoints & prefers-reduced-motion
-    └── js/
-        ├── data.js            # Categories, base reviews, WhatsApp number config
-        ├── utils.js           # Field error helper, name validation/sanitization, WhatsApp opener
-        ├── gallery.js         # Category cards, masonry gallery, album/gallery routes, lightbox
-        ├── reviews.js         # Client review carousel & rating prompt modal
-        ├── contact.js         # Contact form validation & WhatsApp submission
-        ├── widget.js          # Navigation drawer & floating cat quick-actions widget
-        └── main.js            # Entrypoint & splash screen hide
+├── frontend/                  # Vite static web app & Admin UI
+│   ├── index.html             # Customer storefront
+│   ├── admin.html             # Admin panel (top-left menu, category uploads, settings)
+│   ├── package.json           # Frontend scripts (dev, build, check)
+│   ├── vite.config.js         # Multi-page Vite config + /api & /uploads proxy
+│   └── src/
+│       ├── styles/            # Royal Sindoor & Temple Gold theme + responsive CSS
+│       └── js/                # Storefront, gallery, reviews, contact, admin & API store
+├── backend/                   # Node + Express API & media upload server
+│   ├── server.js              # REST API + Multer image/video upload endpoints
+│   ├── db.js                  # JSON database helper (data/db.json) & uploads cleanup
+│   ├── package.json           # Backend dependencies (express, cors, multer)
+│   ├── data/                  # Persistent db.json (created on startup)
+│   └── uploads/               # Uploaded category pictures & videos
+└── README.md                  # Setup & usage guide
 ```
 
-## Setup & Commands
+## Setup & Running
+
+### 1. Start the Backend (`http://localhost:3001`)
 
 ```bash
+cd backend
 npm install
-npm run check   # Validate HTML & lint JS
-npm run dev     # Start local dev server on http://localhost:4173
-npm run build   # Build production bundle into dist/
+npm start
 ```
+
+### 2. Start the Frontend (`http://localhost:4173`)
+
+```bash
+cd frontend
+npm install
+npm run check   # Validate HTML (index.html, admin.html) & lint JS
+npm run dev     # Start Vite dev server with /api and /uploads proxied to :3001
+npm run build   # Build production bundle into frontend/dist/
+```
+
+- **Storefront:** `http://localhost:4173/`
+- **Admin Panel:** `http://localhost:4173/admin.html`

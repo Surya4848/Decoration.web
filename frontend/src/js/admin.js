@@ -1,25 +1,28 @@
-import { clearAllMediaFiles, deleteMediaFile, getMediaRecord, saveMediaFile } from "./mediaDb.js";
+import { getMediaRecord } from "./mediaDb.js";
 import {
   addCategoryItem,
   addInquiry,
+  addReview,
+  createCategory,
+  deleteCategory,
+  deleteInquiry,
+  deleteReview,
   exportAllData,
   getAllReviews,
-  getBaseReviews,
   getCategories,
   getCategoryById,
   getInquiries,
   getSettings,
-  getUserReviews,
+  hydrateStore,
   importAllData,
+  isBackendOnline,
   removeCategoryItem,
+  reorderCategories,
   resetAllData,
   resetReviewPrompt,
-  saveBaseReviews,
-  saveCategories,
-  saveInquiries,
   saveSettings,
-  saveUserReviews,
-  updateCategory,
+  updateCategoryCover,
+  updateInquiryStatus,
 } from "./store.js";
 import { openWhatsApp } from "./utils.js";
 
@@ -85,20 +88,36 @@ function renderMediaPreview(container, url, mediaType, controls = false) {
   }
 }
 
-async function mountStoredMedia(container, mediaId, fallbackColors) {
+async function mountMedia(container, mediaRef, fallbackColors, controls = false) {
   container.style.background = `linear-gradient(135deg, ${fallbackColors[0]}, ${fallbackColors[1]})`;
-  if (!mediaId) return;
-  const rec = await getMediaRecord(mediaId);
-  if (rec) {
-    renderMediaPreview(container, rec.url, rec.mediaType, false);
+  if (mediaRef?.url) {
+    renderMediaPreview(container, mediaRef.url, mediaRef.mediaType || "image", controls);
+    return;
+  }
+  if (mediaRef?.id) {
+    const rec = await getMediaRecord(mediaRef.id);
+    if (rec) {
+      renderMediaPreview(container, rec.url, rec.mediaType, controls);
+    }
   }
 }
 
 function renderAdminIdentity() {
   const s = getSettings();
+  const brand = s.brandName || "Shubh Mangalam";
+  const fullBrand = s.brandTag ? `${brand} ${s.brandTag}` : brand;
   const name = s.adminName || "Admin";
+
+  document.title = `Admin Panel – ${fullBrand}`;
+  document.getElementById("adm-brand-display").textContent = brand;
   document.getElementById("adm-name-display").textContent = name;
   document.getElementById("ov-admin-name").textContent = name;
+  const noteEl = document.querySelector(".adm-note");
+  if (noteEl) {
+    noteEl.textContent = isBackendOnline()
+      ? "Connected to backend API (uploads & data saved on server)."
+      : "Backend offline: saving locally in browser storage.";
+  }
 }
 
 function renderCategoryMenu() {
@@ -180,7 +199,12 @@ function renderCategoryDetail() {
 
   const coverBox = document.getElementById("cat-det-cover");
   coverBox.innerHTML = "";
-  mountStoredMedia(coverBox, cat.coverMediaId, cat.colors);
+  mountMedia(
+    coverBox,
+    { url: cat.coverMediaUrl, id: cat.coverMediaId, mediaType: cat.coverMediaType },
+    cat.colors,
+    false
+  );
 
   const itemsGrid = document.getElementById("cat-det-items");
   itemsGrid.innerHTML = "";
@@ -199,12 +223,12 @@ function renderCategoryDetail() {
 
     const mediaBox = document.createElement("div");
     mediaBox.className = "adm-swatch";
-    mediaBox.style.background = `linear-gradient(135deg, ${cat.colors[0]}, ${cat.colors[1]})`;
-    getMediaRecord(item.mediaId).then((rec) => {
-      if (rec) {
-        renderMediaPreview(mediaBox, rec.url, rec.mediaType, rec.mediaType === "video");
-      }
-    });
+    mountMedia(
+      mediaBox,
+      { url: item.mediaUrl, id: item.mediaId, mediaType: item.mediaType },
+      cat.colors,
+      item.mediaType === "video"
+    );
 
     const body = document.createElement("div");
     body.className = "adm-cat-body";
@@ -224,8 +248,7 @@ function renderCategoryDetail() {
     delBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
     delBtn.textContent = "Delete";
     delBtn.addEventListener("click", async () => {
-      await deleteMediaFile(item.mediaId);
-      removeCategoryItem(cat.id, item.id);
+      await removeCategoryItem(cat.id, item.id);
       renderAll();
       notify(`Deleted "${item.name}".`);
     });
@@ -350,11 +373,8 @@ function renderInquiries() {
       opt.selected = item.status === st;
       statusSelect.appendChild(opt);
     });
-    statusSelect.addEventListener("change", () => {
-      const updated = getInquiries().map((entry) =>
-        entry.id === item.id ? { ...entry, status: statusSelect.value } : entry
-      );
-      saveInquiries(updated);
+    statusSelect.addEventListener("change", async () => {
+      await updateInquiryStatus(item.id, statusSelect.value);
       renderAll();
       notify(`Updated ${item.name} to ${statusSelect.value}.`);
     });
@@ -366,9 +386,11 @@ function renderInquiries() {
     waBtn.addEventListener("click", () => {
       const digits = item.phone.replace(/\D/g, "");
       const target = digits.length === 10 ? `91${digits}` : digits || getSettings().whatsapp;
+      const s = getSettings();
+      const fullBrand = s.brandTag ? `${s.brandName} ${s.brandTag}` : s.brandName;
       openWhatsApp(
         target,
-        `Namaste ${item.name}, thank you for contacting Shubh Mangalam Decor regarding your event${item.date ? ` on ${item.date}` : ""}.`
+        `Namaste ${item.name}, thank you for contacting ${fullBrand} regarding your event${item.date ? ` on ${item.date}` : ""}.`
       );
     });
 
@@ -376,8 +398,8 @@ function renderInquiries() {
     delBtn.type = "button";
     delBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
     delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => {
-      saveInquiries(getInquiries().filter((entry) => entry.id !== item.id));
+    delBtn.addEventListener("click", async () => {
+      await deleteInquiry(item.id);
       renderAll();
       notify("Inquiry removed.");
     });
@@ -399,7 +421,12 @@ function renderCategories() {
 
     const swatch = document.createElement("div");
     swatch.className = "adm-swatch";
-    mountStoredMedia(swatch, cat.coverMediaId, cat.colors);
+    mountMedia(
+      swatch,
+      { url: cat.coverMediaUrl, id: cat.coverMediaId, mediaType: cat.coverMediaType },
+      cat.colors,
+      false
+    );
 
     const body = document.createElement("div");
     body.className = "adm-cat-body";
@@ -426,10 +453,10 @@ function renderCategories() {
     upBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
     upBtn.textContent = "Move Up";
     upBtn.disabled = idx === 0;
-    upBtn.addEventListener("click", () => {
-      const next = [...categories];
-      [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-      saveCategories(next);
+    upBtn.addEventListener("click", async () => {
+      const ids = categories.map((c) => c.id);
+      [ids[idx - 1], ids[idx]] = [ids[idx], ids[idx - 1]];
+      await reorderCategories(ids);
       renderAll();
     });
 
@@ -439,11 +466,7 @@ function renderCategories() {
     delBtn.textContent = "Remove";
     delBtn.disabled = categories.length <= 1;
     delBtn.addEventListener("click", async () => {
-      if (cat.coverMediaId) await deleteMediaFile(cat.coverMediaId);
-      for (const item of cat.items || []) {
-        if (item.mediaId) await deleteMediaFile(item.mediaId);
-      }
-      saveCategories(categories.filter((_, i) => i !== idx));
+      await deleteCategory(cat.id);
       if (activeCategoryId === cat.id) activeCategoryId = null;
       renderAll();
       notify(`Removed "${cat.title}".`);
@@ -494,12 +517,8 @@ function renderReviews() {
     delBtn.type = "button";
     delBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
     delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", () => {
-      if (rev.source === "visitor") {
-        saveUserReviews(getUserReviews().filter((_, i) => i !== rev.idx));
-      } else {
-        saveBaseReviews(getBaseReviews().filter((_, i) => i !== rev.idx));
-      }
+    delBtn.addEventListener("click", async () => {
+      await deleteReview(rev.id);
       renderAll();
       notify("Review deleted.");
     });
@@ -512,6 +531,8 @@ function renderReviews() {
 
 function populateSettingsForm() {
   const s = getSettings();
+  document.getElementById("set-brand-name").value = s.brandName || "Shubh Mangalam";
+  document.getElementById("set-brand-tag").value = s.brandTag ?? "Decor";
   document.getElementById("set-admin-name").value = s.adminName || "Admin";
   document.getElementById("set-wa").value = s.whatsapp;
   document.getElementById("set-ig").value = s.instagram;
@@ -555,6 +576,38 @@ function bindEvents() {
   document.getElementById("adm-side-close").addEventListener("click", closeMobileDrawer);
   backdropEl.addEventListener("click", closeMobileDrawer);
 
+  // Editable website brand name in header
+  const brandView = document.getElementById("adm-brand-view");
+  const brandForm = document.getElementById("adm-brand-form");
+  const brandInput = document.getElementById("adm-brand-input");
+  const tagInput = document.getElementById("adm-tag-input");
+
+  document.getElementById("adm-brand-edit-btn").addEventListener("click", () => {
+    const s = getSettings();
+    brandInput.value = s.brandName || "Shubh Mangalam";
+    tagInput.value = s.brandTag ?? "Decor";
+    brandView.hidden = true;
+    brandForm.hidden = false;
+    brandInput.focus();
+  });
+
+  document.getElementById("adm-brand-cancel").addEventListener("click", () => {
+    brandForm.hidden = true;
+    brandView.hidden = false;
+  });
+
+  brandForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nextBrand = brandInput.value.trim();
+    if (!nextBrand) return;
+    const nextTag = tagInput.value.trim();
+    await saveSettings({ ...getSettings(), brandName: nextBrand, brandTag: nextTag });
+    brandForm.hidden = true;
+    brandView.hidden = false;
+    renderAll();
+    notify(`Website name updated to "${nextTag ? `${nextBrand} ${nextTag}` : nextBrand}".`);
+  });
+
   // Editable admin name in header
   const profileBox = document.getElementById("adm-profile");
   const nameForm = document.getElementById("adm-name-form");
@@ -572,12 +625,11 @@ function bindEvents() {
     profileBox.hidden = false;
   });
 
-  nameForm.addEventListener("submit", (e) => {
+  nameForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const nextName = nameInput.value.trim();
     if (!nextName) return;
-    const current = getSettings();
-    saveSettings({ ...current, adminName: nextName });
+    await saveSettings({ ...getSettings(), adminName: nextName });
     nameForm.hidden = true;
     profileBox.hidden = false;
     renderAll();
@@ -595,9 +647,9 @@ function bindEvents() {
 
   document.getElementById("inq-filter").addEventListener("change", renderInquiries);
 
-  document.getElementById("inq-add-form").addEventListener("submit", (e) => {
+  document.getElementById("inq-add-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    addInquiry({
+    await addInquiry({
       name: document.getElementById("inq-name").value.trim(),
       phone: document.getElementById("inq-phone").value.trim(),
       date: document.getElementById("inq-date").value,
@@ -640,27 +692,9 @@ function bindEvents() {
 
     const c1 = document.getElementById("cat-c1").value;
     const c2 = document.getElementById("cat-c2").value;
-    const file = document.getElementById("cat-media").files?.[0];
+    const file = document.getElementById("cat-media").files?.[0] || null;
 
-    let coverMediaId = "";
-    let coverMediaType = "";
-    if (file) {
-      const saved = await saveMediaFile(file);
-      coverMediaId = saved.id;
-      coverMediaType = saved.mediaType;
-    }
-
-    const categories = getCategories();
-    const id = `cat-${Date.now().toString(36)}`;
-    categories.push({
-      id,
-      title,
-      colors: [c1, c2],
-      coverMediaId,
-      coverMediaType,
-      items: [],
-    });
-    saveCategories(categories);
+    await createCategory({ title, colors: [c1, c2], file });
     e.target.reset();
     document.getElementById("cat-c1").value = "#f3e3b3";
     document.getElementById("cat-c2").value = "#7a1c24";
@@ -674,9 +708,7 @@ function bindEvents() {
     const file = e.target.files?.[0];
     const cat = getCategoryById(activeCategoryId);
     if (!file || !cat) return;
-    if (cat.coverMediaId) await deleteMediaFile(cat.coverMediaId);
-    const saved = await saveMediaFile(file);
-    updateCategory(cat.id, { coverMediaId: saved.id, coverMediaType: saved.mediaType });
+    await updateCategoryCover(cat.id, { file });
     e.target.value = "";
     renderAll();
     notify(`Updated cover for "${cat.title}".`);
@@ -685,8 +717,7 @@ function bindEvents() {
   document.getElementById("cat-det-cover-clear").addEventListener("click", async () => {
     const cat = getCategoryById(activeCategoryId);
     if (!cat) return;
-    if (cat.coverMediaId) await deleteMediaFile(cat.coverMediaId);
-    updateCategory(cat.id, { coverMediaId: "", coverMediaType: "" });
+    await updateCategoryCover(cat.id, { clearCover: true });
     renderAll();
     notify("Cover media cleared.");
   });
@@ -727,27 +758,20 @@ function bindEvents() {
     const file = document.getElementById("item-media").files?.[0];
     if (!name || !file) return;
 
-    const saved = await saveMediaFile(file);
-    addCategoryItem(cat.id, {
-      name,
-      mediaId: saved.id,
-      mediaType: saved.mediaType,
-    });
+    await addCategoryItem(cat.id, { name, file });
     hideAddItemForm();
     renderAll();
     notify(`Saved "${name}" to ${cat.title}.`);
   });
 
   // Reviews
-  document.getElementById("rev-form").addEventListener("submit", (e) => {
+  document.getElementById("rev-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const n = document.getElementById("rev-name").value.trim();
     const r = Number(document.getElementById("rev-rating").value);
     const t = document.getElementById("rev-text").value.trim();
     if (!n || !t) return;
-    const list = getBaseReviews();
-    list.unshift({ n, r, t });
-    saveBaseReviews(list);
+    await addReview({ n, r, t, source: "featured" });
     e.target.reset();
     renderAll();
     notify("Review published.");
@@ -759,10 +783,12 @@ function bindEvents() {
   });
 
   // Settings
-  document.getElementById("set-form").addEventListener("submit", (e) => {
+  document.getElementById("set-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const waDigits = document.getElementById("set-wa").value.replace(/\D/g, "");
-    saveSettings({
+    await saveSettings({
+      brandName: document.getElementById("set-brand-name").value.trim() || "Shubh Mangalam",
+      brandTag: document.getElementById("set-brand-tag").value.trim(),
       adminName: document.getElementById("set-admin-name").value.trim() || "Admin",
       whatsapp: waDigits || getSettings().whatsapp,
       instagram: document.getElementById("set-ig").value.trim(),
@@ -794,9 +820,9 @@ function bindEvents() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
-        importAllData(JSON.parse(String(reader.result || "{}")));
+        await importAllData(JSON.parse(String(reader.result || "{}")));
         renderAll();
         notify("Backup imported.");
       } catch {
@@ -821,8 +847,7 @@ function bindEvents() {
     }
     resetArmed = false;
     resetBtn.textContent = "Reset All to Defaults";
-    await clearAllMediaFiles();
-    resetAllData();
+    await resetAllData();
     activeCategoryId = null;
     switchTab("overview");
     renderAll();
@@ -830,5 +855,10 @@ function bindEvents() {
   });
 }
 
-bindEvents();
-renderAll();
+async function boot() {
+  await hydrateStore();
+  bindEvents();
+  renderAll();
+}
+
+boot();

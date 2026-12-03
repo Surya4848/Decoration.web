@@ -19,6 +19,8 @@ export default [
         URL: "readonly",
         FileReader: "readonly",
         indexedDB: "readonly",
+        fetch: "readonly",
+        FormData: "readonly",
       },
     },
     rules: {

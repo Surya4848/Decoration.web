@@ -14,7 +14,18 @@
   <header class="adm-top">
     <div class="adm-brand">
       <button id="adm-menu-toggle" class="adm-menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
-      <span class="logo gold">Shubh Mangalam</span>
+      <div class="adm-brand-view" id="adm-brand-view">
+        <span class="logo gold" id="adm-brand-display">Shubh Mangalam</span>
+        <button id="adm-brand-edit-btn" class="adm-link-btn" type="button">Edit</button>
+      </div>
+      <form class="adm-name-form" id="adm-brand-form" hidden>
+        <label class="adm-sr" for="adm-brand-input">Website Name</label>
+        <input id="adm-brand-input" type="text" maxlength="40" required placeholder="Brand name">
+        <label class="adm-sr" for="adm-tag-input">Tagline</label>
+        <input id="adm-tag-input" class="adm-tag-input" type="text" maxlength="20" placeholder="Decor">
+        <button type="submit" class="adm-btn adm-btn-sm">Save</button>
+        <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-brand-cancel">Cancel</button>
+      </form>
     </div>
     <div class="adm-top-actions">
       <div class="adm-profile" id="adm-profile">
@@ -283,6 +294,14 @@
         </div>
 
         <form class="adm-card adm-form-grid" id="set-form">
+          <div class="adm-field">
+            <label for="set-brand-name">Website Name (Brand Name)</label>
+            <input id="set-brand-name" type="text" required maxlength="40" placeholder="Shubh Mangalam">
+          </div>
+          <div class="adm-field">
+            <label for="set-brand-tag">Tagline (optional)</label>
+            <input id="set-brand-tag" type="text" maxlength="20" placeholder="Decor">
+          </div>
           <div class="adm-field">
             <label for="set-admin-name">Admin Name</label>
             <input id="set-admin-name" type="text" required maxlength="32" placeholder="Admin">

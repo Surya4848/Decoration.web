@@ -17,8 +17,23 @@
 .adm-brand {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   min-width: 0;
+}
+
+.adm-brand-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adm-brand-view[hidden] {
+  display: none;
+}
+
+.adm-name-form .adm-tag-input {
+  width: 90px;
 }
 
 .adm-menu-btn {

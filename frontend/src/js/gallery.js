@@ -70,33 +70,42 @@ export function initGallery() {
     lbPic.innerHTML = "";
   }
 
-  function attachMediaToElement(el, mediaId, fitMode = "cover") {
-    if (!mediaId) return;
-    getMediaRecord(mediaId).then((rec) => {
-      if (!rec) return;
-      el.innerHTML = "";
-      el.dataset.mediaUrl = rec.url;
-      el.dataset.mediaType = rec.mediaType;
-      if (rec.mediaType === "video") {
-        const vid = document.createElement("video");
-        vid.src = rec.url;
-        vid.muted = true;
-        vid.loop = true;
-        vid.autoplay = true;
-        vid.playsInline = true;
-        vid.style.objectFit = fitMode;
-        el.appendChild(vid);
-      } else {
-        const img = document.createElement("img");
-        img.src = rec.url;
-        img.alt = el.title || "Decoration";
-        img.style.objectFit = fitMode;
-        el.appendChild(img);
-      }
-    });
+  function renderMediaInto(el, url, mediaType, fitMode = "cover") {
+    el.innerHTML = "";
+    el.dataset.mediaUrl = url;
+    el.dataset.mediaType = mediaType;
+    if (mediaType === "video") {
+      const vid = document.createElement("video");
+      vid.src = url;
+      vid.muted = true;
+      vid.loop = true;
+      vid.autoplay = true;
+      vid.playsInline = true;
+      vid.style.objectFit = fitMode;
+      el.appendChild(vid);
+    } else {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = el.title || "Decoration";
+      img.style.objectFit = fitMode;
+      el.appendChild(img);
+    }
   }
 
-  function makeTile(container, index, title, colors, angleStep, heightBase, heightMod, opacity, mediaId) {
+  function attachMediaToElement(el, mediaRef) {
+    if (!mediaRef) return;
+    if (mediaRef.url) {
+      renderMediaInto(el, mediaRef.url, mediaRef.mediaType || "image");
+      return;
+    }
+    if (mediaRef.id) {
+      getMediaRecord(mediaRef.id).then((rec) => {
+        if (rec) renderMediaInto(el, rec.url, rec.mediaType);
+      });
+    }
+  }
+
+  function makeTile(container, index, title, colors, angleStep, heightBase, heightMod, opacity, mediaRef) {
     const tile = document.createElement("div");
     tile.style.height = `${heightBase + ((index * heightMod) % 100)}px`;
     tile.style.background = `linear-gradient(${index * angleStep}deg, ${colors[0]}, ${colors[1]})`;
@@ -109,9 +118,9 @@ export function initGallery() {
     tile.setAttribute("role", "button");
     tile.setAttribute("tabindex", "0");
     tile.setAttribute("aria-label", `${title} photo ${index + 1}`);
-    if (mediaId) {
+    if (mediaRef && (mediaRef.url || mediaRef.id)) {
       tile.style.overflow = "hidden";
-      attachMediaToElement(tile, mediaId);
+      attachMediaToElement(tile, mediaRef);
     }
     const open = () => openLightbox(container, index);
     tile.addEventListener("click", open);
@@ -130,17 +139,21 @@ export function initGallery() {
       (cat.items || []).map((item) => ({
         title: `${cat.title} – ${item.name}`,
         colors: cat.colors,
-        mediaId: item.mediaId,
+        mediaRef: { url: item.mediaUrl, id: item.mediaId, mediaType: item.mediaType },
       }))
     );
 
     for (let i = 0; i < count; i += 1) {
       if (i < uploadedPool.length) {
         const entry = uploadedPool[i];
-        makeTile(container, i, entry.title, entry.colors, 35, 160, 41, undefined, entry.mediaId);
+        makeTile(container, i, entry.title, entry.colors, 35, 160, 41, undefined, entry.mediaRef);
       } else {
         const cat = categories[i % categories.length];
-        makeTile(container, i, cat.title, cat.colors, 35, 120, 41, undefined, cat.coverMediaId);
+        makeTile(container, i, cat.title, cat.colors, 35, 120, 41, undefined, {
+          url: cat.coverMediaUrl,
+          id: cat.coverMediaId,
+          mediaType: cat.coverMediaType,
+        });
       }
     }
   }
@@ -151,7 +164,11 @@ export function initGallery() {
     const uploaded = cat.items || [];
     if (uploaded.length) {
       uploaded.forEach((item, i) => {
-        makeTile(masonEl, i, item.name, cat.colors, 30, 180, 37, undefined, item.mediaId);
+        makeTile(masonEl, i, item.name, cat.colors, 30, 180, 37, undefined, {
+          url: item.mediaUrl,
+          id: item.mediaId,
+          mediaType: item.mediaType,
+        });
       });
     } else {
       for (let i = 0; i < 12; i += 1) {
@@ -212,9 +229,13 @@ export function initGallery() {
     pic.style.background = `linear-gradient(135deg,${cat.colors[0]},${cat.colors[1]})`;
     pic.style.color = "#fff";
     pic.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><use href="#arch"/></svg>`;
-    if (cat.coverMediaId) {
+    if (cat.coverMediaUrl || cat.coverMediaId) {
       pic.title = cat.title;
-      attachMediaToElement(pic, cat.coverMediaId);
+      attachMediaToElement(pic, {
+        url: cat.coverMediaUrl,
+        id: cat.coverMediaId,
+        mediaType: cat.coverMediaType,
+      });
     }
     const lbl = document.createElement("div");
     lbl.className = "lbl";

@@ -1,12 +1,10 @@
-import { getBaseReviews, getSettings, getUserReviews, saveUserReviews } from "./store.js";
+import { addReview, getAllReviews, getSettings } from "./store.js";
 import { bindNameSanitizer, openWhatsApp, setFieldError, validateName } from "./utils.js";
 
 /**
  * Initialize the client reviews carousel and the star-rating feedback modal.
  */
 export function initReviews() {
-  const myReviews = getUserReviews();
-
   let reviews = [];
   let activeIndex = 0;
   let rotationTimer = null;
@@ -15,7 +13,7 @@ export function initReviews() {
   const rdots = document.getElementById("rdots");
 
   function buildReviews() {
-    reviews = myReviews.concat(getBaseReviews());
+    reviews = getAllReviews();
     rdots.innerHTML = "";
     reviews.forEach((_, idx) => {
       const btn = document.createElement("button");
@@ -51,6 +49,7 @@ export function initReviews() {
   }
 
   function showReview(idx, immediate = false) {
+    if (!reviews.length) return;
     activeIndex = (idx + reviews.length) % reviews.length;
     if (immediate) {
       renderActiveReview();
@@ -142,7 +141,7 @@ export function initReviews() {
     }
   });
 
-  document.getElementById("rsub").addEventListener("click", () => {
+  document.getElementById("rsub").addEventListener("click", async () => {
     const nm = nameInput.value.trim();
     const tx = textInput.value.trim();
     const nameErr = validateName(nm);
@@ -165,8 +164,10 @@ export function initReviews() {
     }
 
     errEl.textContent = "";
-    const msg = `New review for Shubh Mangalam Decor\nRating: ${rating}/5\nName: ${nm}${tx ? `\nReview: ${tx}` : ""}`;
-    openWhatsApp(getSettings().whatsapp, msg);
+    const s = getSettings();
+    const fullBrand = s.brandTag ? `${s.brandName} ${s.brandTag}` : s.brandName;
+    const msg = `New review for ${fullBrand}\nRating: ${rating}/5\nName: ${nm}${tx ? `\nReview: ${tx}` : ""}`;
+    openWhatsApp(s.whatsapp, msg);
 
     try {
       localStorage.setItem("rvdone", "1");
@@ -175,8 +176,7 @@ export function initReviews() {
     }
 
     if (tx) {
-      myReviews.unshift({ n: nm, r: rating, t: tx });
-      saveUserReviews(myReviews.slice(0, 10));
+      await addReview({ n: nm, r: rating, t: tx, source: "visitor" });
       buildReviews();
       showReview(0);
       startCarousel();
