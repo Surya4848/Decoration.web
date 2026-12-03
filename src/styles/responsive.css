@@ -1,0 +1,137 @@
+@media (min-width: 600px) {
+  .mason {
+    columns: 3;
+    column-gap: 14px;
+  }
+
+  .mason div {
+    margin-bottom: 14px;
+  }
+}
+
+@media (min-width: 768px) {
+  #burger {
+    display: none;
+  }
+
+  #menu {
+    display: flex;
+    position: static;
+    inset: auto;
+    background: transparent;
+    box-shadow: none;
+    border-top: 0;
+    padding: 0;
+    gap: 24px;
+    align-items: center;
+    margin-left: auto;
+    margin-right: 12px;
+  }
+
+  #menu a {
+    padding: 6px 2px;
+    border-bottom: 0;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    transition: color 0.2s;
+  }
+
+  nav.icons {
+    margin-left: 0;
+  }
+
+  .hero .in {
+    margin-top: 110px;
+  }
+
+  .grid {
+    gap: 24px;
+  }
+
+  footer {
+    padding: 36px 24px;
+  }
+
+  footer a {
+    display: inline-block;
+    margin: 6px 14px;
+  }
+
+  .float {
+    right: 24px;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .lbn {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    left: 28px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .lbn.r {
+    left: auto;
+    right: 28px;
+  }
+
+  .lbcap {
+    left: 24px;
+    right: 24px;
+    bottom: 24px;
+  }
+}
+
+@media (min-width: 960px) {
+  .mason {
+    columns: 4;
+    column-gap: 16px;
+  }
+
+  .mason div {
+    margin-bottom: 16px;
+  }
+
+  #gpage .mason,
+  #album .mason {
+    padding: 16px 24px 48px;
+  }
+}
+
+@media (hover: hover) {
+  #menu a:hover,
+  nav.icons a:hover,
+  nav.icons button:hover {
+    color: var(--link);
+  }
+
+  .btn {
+    transition: transform 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+
+  .card.show:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 28px rgba(122, 28, 36, 0.2);
+  }
+
+  .mason div:hover {
+    transform: scale(1.02);
+  }
+
+  .lbn:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

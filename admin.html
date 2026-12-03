@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Admin Panel – Shubh Mangalam Decor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./src/styles/tokens.css">
+  <link rel="stylesheet" href="./src/styles/admin.css">
+</head>
+<body>
+  <header class="adm-top">
+    <div class="adm-brand">
+      <button id="adm-menu-toggle" class="adm-menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
+      <span class="logo gold">Shubh Mangalam</span>
+    </div>
+    <div class="adm-top-actions">
+      <div class="adm-profile" id="adm-profile">
+        <span class="adm-badge" id="adm-name-display">Admin</span>
+        <button id="adm-name-edit-btn" class="adm-link-btn" type="button">Edit Name</button>
+      </div>
+      <form class="adm-name-form" id="adm-name-form" hidden>
+        <label class="adm-sr" for="adm-name-input">Admin Name</label>
+        <input id="adm-name-input" type="text" maxlength="32" required placeholder="Admin name">
+        <button type="submit" class="adm-btn adm-btn-sm">Save</button>
+        <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-name-cancel">Cancel</button>
+      </form>
+      <a class="adm-btn adm-btn-ghost adm-btn-sm" href="./index.html">Live Site</a>
+    </div>
+  </header>
+
+  <div class="adm-backdrop" id="adm-backdrop"></div>
+
+  <div class="adm-shell" id="adm-shell">
+    <aside class="adm-side" id="adm-side" aria-label="Admin menu">
+      <div class="adm-side-head">
+        <span>Menu</span>
+        <button type="button" class="adm-side-close" id="adm-side-close" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="adm-tabs" id="adm-tabs" aria-label="Primary admin sections">
+        <button type="button" class="adm-tab active" data-tab="overview">Overview</button>
+        <button type="button" class="adm-tab" data-tab="inquiries">Inquiries</button>
+        <button type="button" class="adm-tab" data-tab="categories">Decorations</button>
+        <button type="button" class="adm-tab" data-tab="reviews">Reviews</button>
+        <button type="button" class="adm-tab" data-tab="settings">Site Settings</button>
+      </nav>
+
+      <div class="adm-cat-nav-wrap">
+        <div class="adm-cat-nav-title">Categories</div>
+        <nav class="adm-tabs adm-cat-nav" id="adm-cat-menu" aria-label="Decoration categories"></nav>
+      </div>
+
+      <p class="adm-note">Changes save to browser storage and update the storefront immediately.</p>
+    </aside>
+
+    <main class="adm-main">
+      <div id="adm-toast" class="adm-toast" role="status" aria-live="polite"></div>
+
+      <!-- Overview -->
+      <section class="adm-panel active" id="tab-overview" aria-labelledby="ov-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="ov-h">Dashboard Overview</h1>
+            <p class="adm-sub">Welcome, <strong id="ov-admin-name">Admin</strong>. Manage categories, media uploads, bookings, and reviews.</p>
+          </div>
+        </div>
+
+        <div class="adm-kpis">
+          <div class="adm-kpi">
+            <span>Total Inquiries</span>
+            <strong id="kpi-inquiries">0</strong>
+            <small id="kpi-new">0 new</small>
+          </div>
+          <div class="adm-kpi">
+            <span>Decoration Categories</span>
+            <strong id="kpi-categories">0</strong>
+            <small>Synced with menu bar</small>
+          </div>
+          <div class="adm-kpi">
+            <span>Client Reviews</span>
+            <strong id="kpi-reviews">0</strong>
+            <small id="kpi-rating">5.0 avg rating</small>
+          </div>
+          <div class="adm-kpi">
+            <span>WhatsApp Line</span>
+            <strong id="kpi-wa" class="adm-kpi-sm">-</strong>
+            <small>Active booking target</small>
+          </div>
+        </div>
+
+        <div class="adm-card">
+          <div class="adm-card-head">
+            <h2>Recent Inquiries</h2>
+            <button type="button" class="adm-link-btn" data-jump="inquiries">Manage all</button>
+          </div>
+          <div id="ov-recent"></div>
+        </div>
+      </section>
+
+      <!-- Inquiries -->
+      <section class="adm-panel" id="tab-inquiries" aria-labelledby="inq-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="inq-h">Bookings &amp; Inquiries</h1>
+            <p class="adm-sub">Leads submitted from the Get In Touch form or added manually.</p>
+          </div>
+          <select id="inq-filter" class="adm-select" aria-label="Filter inquiries by status">
+            <option value="All">All Statuses</option>
+            <option value="New">New</option>
+            <option value="Contacted">Contacted</option>
+            <option value="Booked">Booked</option>
+          </select>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="inq-add-form">
+          <h2 class="adm-full">Add Manual Inquiry</h2>
+          <div class="adm-field">
+            <label for="inq-name">Client Name</label>
+            <input id="inq-name" type="text" required maxlength="50" placeholder="e.g. Ananya &amp; Vikram">
+          </div>
+          <div class="adm-field">
+            <label for="inq-phone">Phone Number</label>
+            <input id="inq-phone" type="tel" required maxlength="16" placeholder="10-digit mobile">
+          </div>
+          <div class="adm-field">
+            <label for="inq-date">Event Date (optional)</label>
+            <input id="inq-date" type="date">
+          </div>
+          <div class="adm-field">
+            <label for="inq-status">Status</label>
+            <select id="inq-status">
+              <option value="New">New</option>
+              <option value="Contacted">Contacted</option>
+              <option value="Booked">Booked</option>
+            </select>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="inq-msg">Notes / Requirements</label>
+            <textarea id="inq-msg" rows="2" maxlength="500" placeholder="Mandap theme, venue, budget notes..."></textarea>
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Add Inquiry</button>
+          </div>
+        </form>
+
+        <div id="inq-list" class="adm-list"></div>
+      </section>
+
+      <!-- Decorations (Categories) -->
+      <section class="adm-panel" id="tab-categories" aria-labelledby="cat-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="cat-h">Decoration Categories</h1>
+            <p class="adm-sub">Add categories with a cover picture or video. New categories appear in the left menu bar automatically.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="cat-form">
+          <h2 class="adm-full">Add Decoration Category</h2>
+          <div class="adm-field">
+            <label for="cat-title">Category Title</label>
+            <input id="cat-title" type="text" required maxlength="40" placeholder="e.g. Floral Mandap">
+          </div>
+          <div class="adm-field adm-colors">
+            <div>
+              <label for="cat-c1">Color 1</label>
+              <input id="cat-c1" type="color" value="#f3e3b3">
+            </div>
+            <div>
+              <label for="cat-c2">Color 2</label>
+              <input id="cat-c2" type="color" value="#7a1c24">
+            </div>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="cat-media">Category Picture or Video (uploaded to browser storage)</label>
+            <input id="cat-media" type="file" accept="image/*,video/*">
+            <div class="adm-preview" id="cat-media-preview" hidden></div>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="submit" class="adm-btn">Add Category</button>
+            <button type="button" class="adm-btn adm-btn-ghost" id="cat-media-clear" hidden>Clear Selected Media</button>
+          </div>
+        </form>
+
+        <div id="cat-list" class="adm-cat-grid"></div>
+      </section>
+
+      <!-- Single Category Detail & Item Uploads -->
+      <section class="adm-panel" id="tab-category-detail" aria-labelledby="cat-det-title">
+        <div class="adm-head">
+          <div>
+            <h1 id="cat-det-title">Category</h1>
+            <p class="adm-sub" id="cat-det-count">0 uploaded items</p>
+          </div>
+          <div class="adm-head-actions">
+            <button type="button" class="adm-btn" id="cat-item-add-btn">+ Add</button>
+          </div>
+        </div>
+
+        <div class="adm-card adm-cover-card">
+          <div class="adm-cover-box" id="cat-det-cover"></div>
+          <div class="adm-cover-info">
+            <h2>Category Cover Picture / Video</h2>
+            <p class="adm-sub">Shown on the category card on the live website.</p>
+            <div class="adm-form-actions">
+              <label class="adm-btn adm-btn-sm" for="cat-det-cover-input">Upload Picture / Video</label>
+              <input id="cat-det-cover-input" type="file" accept="image/*,video/*" hidden>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-clear">Use Gradient Only</button>
+            </div>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="cat-item-form" hidden>
+          <h2 class="adm-full">Add Item to <span id="cat-item-target-name">Category</span></h2>
+          <div class="adm-field">
+            <label for="item-name">Name</label>
+            <input id="item-name" type="text" required maxlength="60" placeholder="e.g. Royal Lotus Mandap">
+          </div>
+          <div class="adm-field">
+            <label for="item-media">Picture or Video</label>
+            <input id="item-media" type="file" accept="image/*,video/*" required>
+          </div>
+          <div class="adm-field adm-full" id="item-preview-wrap" hidden>
+            <div class="adm-preview" id="item-preview"></div>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="button" class="adm-btn adm-btn-ghost" id="item-cancel-btn">Cancel</button>
+            <button type="submit" class="adm-btn" id="item-save-btn">Save</button>
+          </div>
+        </form>
+
+        <div id="cat-det-items" class="adm-cat-grid"></div>
+      </section>
+
+      <!-- Reviews -->
+      <section class="adm-panel" id="tab-reviews" aria-labelledby="rev-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="rev-h">Client Reviews</h1>
+            <p class="adm-sub">Manage testimonials shown in the About Us carousel.</p>
+          </div>
+          <button type="button" class="adm-btn adm-btn-ghost" id="rev-reset-prompt">Reset Review Prompt Flag</button>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="rev-form">
+          <h2 class="adm-full">Add Testimonial</h2>
+          <div class="adm-field">
+            <label for="rev-name">Client Name</label>
+            <input id="rev-name" type="text" required maxlength="50" placeholder="e.g. Divya &amp; Arjun">
+          </div>
+          <div class="adm-field">
+            <label for="rev-rating">Star Rating</label>
+            <select id="rev-rating">
+              <option value="5">5 Stars</option>
+              <option value="4">4 Stars</option>
+              <option value="3">3 Stars</option>
+              <option value="2">2 Stars</option>
+              <option value="1">1 Star</option>
+            </select>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="rev-text">Review Text</label>
+            <textarea id="rev-text" rows="3" required maxlength="300" placeholder="Client feedback..."></textarea>
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Publish Review</button>
+          </div>
+        </form>
+
+        <div id="rev-list" class="adm-list"></div>
+      </section>
+
+      <!-- Settings -->
+      <section class="adm-panel" id="tab-settings" aria-labelledby="set-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="set-h">Site Settings &amp; Backup</h1>
+            <p class="adm-sub">Customize admin name, contact numbers, hero copy, and business stats.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="set-form">
+          <div class="adm-field">
+            <label for="set-admin-name">Admin Name</label>
+            <input id="set-admin-name" type="text" required maxlength="32" placeholder="Admin">
+          </div>
+          <div class="adm-field">
+            <label for="set-wa">WhatsApp Number (country code, no +)</label>
+            <input id="set-wa" type="text" required maxlength="15" placeholder="919000000000">
+          </div>
+          <div class="adm-field">
+            <label for="set-ig">Instagram URL</label>
+            <input id="set-ig" type="url" placeholder="https://instagram.com/yourhandle">
+          </div>
+          <div class="adm-field">
+            <label for="set-p1">Primary Phone</label>
+            <input id="set-p1" type="text" required maxlength="20">
+          </div>
+          <div class="adm-field">
+            <label for="set-p2">Secondary Phone</label>
+            <input id="set-p2" type="text" required maxlength="20">
+          </div>
+          <div class="adm-field">
+            <label for="set-cta">Hero Button Label</label>
+            <input id="set-cta" type="text" required maxlength="40">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-ht">Hero Headline</label>
+            <input id="set-ht" type="text" required maxlength="90">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-hs">Hero Subtitle</label>
+            <input id="set-hs" type="text" required maxlength="160">
+          </div>
+          <div class="adm-field">
+            <label for="set-y">Years Stat</label>
+            <input id="set-y" type="text" required maxlength="12">
+          </div>
+          <div class="adm-field">
+            <label for="set-e">Events Stat</label>
+            <input id="set-e" type="text" required maxlength="12">
+          </div>
+          <div class="adm-field">
+            <label for="set-happy">Happiness Stat</label>
+            <input id="set-happy" type="text" required maxlength="12">
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Save Settings</button>
+          </div>
+        </form>
+
+        <div class="adm-card adm-backup">
+          <h2>Data Backup &amp; Reset</h2>
+          <p class="adm-sub">Export your settings, categories, reviews, and inquiries as JSON or restore defaults.</p>
+          <div class="adm-backup-actions">
+            <button type="button" class="adm-btn adm-btn-ghost" id="bk-export">Export JSON</button>
+            <label class="adm-btn adm-btn-ghost" for="bk-import">Import JSON</label>
+            <input id="bk-import" type="file" accept="application/json" hidden>
+            <button type="button" class="adm-btn adm-btn-danger" id="bk-reset">Reset All to Defaults</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./src/js/admin.js"></script>
+</body>
+</html>
