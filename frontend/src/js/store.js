@@ -18,9 +18,17 @@ export const DEFAULT_SETTINGS = {
   phone1: "+91 90000 00000",
   phone2: "+91 90000 00001",
   instagram: "https://instagram.com/",
+  siteFontFamily: "",
+  sitePrimaryColor: "",
+  siteAccentColor: "",
   heroTitle: "We Design Your Dream Day With Us!",
   heroSubtitle: "Mandaps, stages, garlands and florals crafted for your perfect wedding.",
   heroCta: "Book a Consultation",
+  heroVideoUrl: "",
+  heroVideoId: "",
+  heroVideoType: "",
+  heroAspectRatio: "auto",
+  heroObjectFit: "cover",
   statYears: "20+",
   statEvents: "1500+",
   statHappiness: "100%",
@@ -66,7 +74,15 @@ function normalizeCategory(cat, index = 0) {
     coverMediaUrl: cat.coverMediaUrl || "",
     coverMediaId: cat.coverMediaId || "",
     coverMediaType: cat.coverMediaType || "",
-    items: Array.isArray(cat.items) ? cat.items : [],
+    coverAspectRatio: cat.coverAspectRatio || "",
+    coverObjectFit: cat.coverObjectFit === "contain" ? "contain" : "cover",
+    items: Array.isArray(cat.items)
+      ? cat.items.map((item) => ({
+          ...item,
+          aspectRatio: item.aspectRatio || "",
+          objectFit: item.objectFit === "contain" ? "contain" : "cover",
+        }))
+      : [],
   };
 }
 
@@ -132,12 +148,28 @@ export async function hydrateStore() {
   }
 }
 
+export async function hydrateAdminStore() {
+  const res = await fetch("/api/admin/state", { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(res.status === 401 ? "Admin login has expired. Please sign in again." : "Could not load admin data.");
+  }
+  const data = await res.json();
+  backendOnline = true;
+  state.settings = { ...DEFAULT_SETTINGS, ...(data.settings || {}) };
+  state.categories = (Array.isArray(data.categories) ? data.categories : CATEGORIES).map((category, index) =>
+    normalizeCategory(category, index)
+  );
+  state.reviews = Array.isArray(data.reviews) ? data.reviews : [];
+  state.inquiries = Array.isArray(data.inquiries) ? data.inquiries : [];
+  return true;
+}
+
 export function getSettings() {
   return { ...DEFAULT_SETTINGS, ...state.settings };
 }
 
 export async function saveSettings(next) {
-  const merged = { ...DEFAULT_SETTINGS, ...next };
+  const merged = { ...DEFAULT_SETTINGS, ...state.settings, ...next };
   if (backendOnline) {
     state.settings = await apiJson("/api/settings", {
       method: "PUT",
@@ -150,6 +182,56 @@ export async function saveSettings(next) {
   return state.settings;
 }
 
+export async function uploadHeroMedia(file, { aspectRatio = "auto", objectFit = "cover" } = {}) {
+  if (backendOnline) {
+    const formData = new FormData();
+    formData.append("media", file);
+    formData.append("aspectRatio", aspectRatio);
+    formData.append("objectFit", objectFit);
+    const res = await fetch("/api/settings/hero-media", { method: "PUT", body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to upload homepage media.");
+    state.settings = { ...DEFAULT_SETTINGS, ...data };
+    return state.settings;
+  }
+
+  const saved = await saveMediaFile(file);
+  const previousId = state.settings.heroVideoId;
+  state.settings = {
+    ...state.settings,
+    heroVideoUrl: "",
+    heroVideoId: saved.id,
+    heroVideoType: saved.mediaType,
+    heroAspectRatio: aspectRatio,
+    heroObjectFit: objectFit,
+  };
+  persistLocalMirror();
+  if (previousId) await deleteMediaFile(previousId);
+  return state.settings;
+}
+
+export async function clearHeroMedia() {
+  if (backendOnline) {
+    const res = await fetch("/api/settings/hero-media", { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to remove homepage media.");
+    state.settings = { ...DEFAULT_SETTINGS, ...data };
+    return state.settings;
+  }
+
+  if (state.settings.heroVideoId) await deleteMediaFile(state.settings.heroVideoId);
+  state.settings = {
+    ...state.settings,
+    heroVideoUrl: "",
+    heroVideoId: "",
+    heroVideoType: "",
+    heroAspectRatio: "auto",
+    heroObjectFit: "cover",
+  };
+  persistLocalMirror();
+  return state.settings;
+}
+
 export function getCategories() {
   return state.categories;
 }
@@ -158,13 +240,17 @@ export function getCategoryById(id) {
   return state.categories.find((cat) => cat.id === id) || null;
 }
 
-export async function createCategory({ title, colors, file }) {
+export async function createCategory({ title, colors, file, aspectRatio = "auto", objectFit = "cover" }) {
   if (backendOnline) {
     const fd = new FormData();
     fd.append("title", title);
     fd.append("color1", colors[0]);
     fd.append("color2", colors[1]);
-    if (file) fd.append("media", file);
+    if (file) {
+      fd.append("media", file);
+      fd.append("aspectRatio", aspectRatio);
+      fd.append("objectFit", objectFit);
+    }
     const res = await fetch("/api/categories", { method: "POST", body: fd });
     if (!res.ok) throw new Error("Failed to create category");
     const created = normalizeCategory(await res.json());
@@ -185,6 +271,8 @@ export async function createCategory({ title, colors, file }) {
     colors,
     coverMediaId,
     coverMediaType,
+    coverAspectRatio: file ? aspectRatio : "",
+    coverObjectFit: file ? objectFit : "cover",
     items: [],
   });
   state.categories.push(created);
@@ -192,11 +280,18 @@ export async function createCategory({ title, colors, file }) {
   return created;
 }
 
-export async function updateCategoryCover(categoryId, { file = null, clearCover = false }) {
+export async function updateCategoryCover(
+  categoryId,
+  { file = null, clearCover = false, aspectRatio = "auto", objectFit = "cover" }
+) {
   if (backendOnline) {
     const fd = new FormData();
     if (clearCover) fd.append("clearCover", "true");
-    if (file) fd.append("media", file);
+    if (file) {
+      fd.append("media", file);
+      fd.append("aspectRatio", aspectRatio);
+      fd.append("objectFit", objectFit);
+    }
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}`, {
       method: "PUT",
       body: fd,
@@ -218,7 +313,15 @@ export async function updateCategoryCover(categoryId, { file = null, clearCover 
     coverMediaType = saved.mediaType;
   }
   state.categories = state.categories.map((c) =>
-    c.id === categoryId ? { ...c, coverMediaId, coverMediaType } : c
+    c.id === categoryId
+      ? {
+          ...c,
+          coverMediaId,
+          coverMediaType,
+          coverAspectRatio: clearCover ? "" : file ? aspectRatio : c.coverAspectRatio,
+          coverObjectFit: clearCover ? "cover" : file ? objectFit : c.coverObjectFit,
+        }
+      : c
   );
   persistLocalMirror();
   return getCategoryById(categoryId);
@@ -256,11 +359,16 @@ export async function deleteCategory(categoryId) {
   persistLocalMirror();
 }
 
-export async function addCategoryItem(categoryId, { name, file }) {
+export async function addCategoryItem(
+  categoryId,
+  { name, file, aspectRatio = "auto", objectFit = "cover" }
+) {
   if (backendOnline) {
     const fd = new FormData();
     fd.append("name", name);
     fd.append("media", file);
+    fd.append("aspectRatio", aspectRatio);
+    fd.append("objectFit", objectFit);
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}/items`, {
       method: "POST",
       body: fd,
@@ -279,6 +387,8 @@ export async function addCategoryItem(categoryId, { name, file }) {
     name,
     mediaId: saved.id,
     mediaType: saved.mediaType,
+    aspectRatio,
+    objectFit,
     createdAt: new Date().toISOString(),
   };
   state.categories = state.categories.map((c) =>

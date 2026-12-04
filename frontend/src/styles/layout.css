@@ -75,7 +75,7 @@ header > .logo {
   background: none;
   border: 0;
   color: var(--link);
-  font: 500 1rem Poppins, sans-serif;
+  font: 500 1rem var(--font-body);
   cursor: pointer;
   padding: 6px 0;
 }
@@ -142,6 +142,28 @@ nav.icons button {
   color: #fff;
   background: radial-gradient(circle at 50% 18%, #b94a3e 0%, #7a1c24 42%, #4a0e14 78%, #240609 100%);
   overflow: hidden;
+}
+
+.hero.has-media {
+  min-height: 0;
+  padding: 24px 20px;
+}
+
+.hero-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+}
+
+.hero.has-media > svg {
+  display: none;
+}
+
+.hero.has-media .in {
+  margin-top: 0;
 }
 
 .hero::after {
@@ -233,7 +255,7 @@ h2 {
 
 .stats b {
   display: block;
-  font: 700 clamp(1.5rem, 3vw, 2.1rem) "Playfair Display", serif;
+  font: 700 clamp(1.5rem, 3vw, 2.1rem) var(--font-heading);
   color: var(--gold);
 }
 
@@ -287,6 +309,329 @@ footer a {
   background: var(--bg);
   overflow-y: auto;
   padding-top: env(safe-area-inset-top, 0px);
+  isolation: isolate;
+}
+
+#album-background {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(260px, 42vh, 360px);
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#album-background::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(18, 9, 7, 0.56) 0%, rgba(18, 9, 7, 0.4) 62%, var(--bg) 100%);
+}
+
+.album-celebration-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.album-celebration-particle {
+  position: absolute;
+  top: var(--particle-y, -18px);
+  left: var(--particle-x);
+  width: 9px;
+  height: 13px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--particle-color);
+  opacity: 0;
+  box-shadow: 0 2px 8px rgba(90, 24, 30, 0.18);
+  animation: albumParticleFall var(--particle-duration) ease-in var(--particle-delay) both;
+}
+
+@keyframes albumParticleFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -2vh, 0) rotate(0) scale(0.7);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotate(var(--particle-spin)) scale(0.9);
+  }
+}
+
+#album[data-celebration="premium"] .album-celebration-particle {
+  width: 15px;
+  height: 15px;
+  top: var(--particle-y);
+  clip-path: polygon(50% 0, 62% 35%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 35%);
+  box-shadow: 0 0 14px rgba(230, 195, 92, 0.9);
+  animation-name: premiumStarShine;
+}
+
+@keyframes premiumStarShine {
+  0% {
+    opacity: 0;
+    transform: scale(0.25) rotate(-35deg);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.2) rotate(20deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(60px) scale(0.45) rotate(85deg);
+  }
+}
+
+#album[data-celebration="gold"] .album-celebration-particle {
+  width: 11px;
+  height: 16px;
+  border: 1px solid rgba(255, 247, 214, 0.9);
+  border-radius: 50%;
+  background: linear-gradient(90deg, #9e6d12, var(--particle-color), #fff1b8, var(--particle-color));
+  animation-name: goldCoinSpin;
+}
+
+@keyframes goldCoinSpin {
+  0% {
+    opacity: 0;
+    transform: translateY(-4vh) rotateY(0) rotate(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotateY(720deg) rotate(var(--particle-spin));
+  }
+}
+
+#album[data-celebration="silver"] .album-celebration-particle {
+  width: 12px;
+  height: 12px;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  box-shadow: 0 0 12px rgba(220, 231, 243, 0.9);
+  animation-name: silverTwinkle;
+}
+
+@keyframes silverTwinkle {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(0);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.25) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(35px) scale(0.3) rotate(90deg);
+  }
+}
+
+#album[data-celebration="muhurtham"] .album-celebration-particle {
+  width: 12px;
+  height: 17px;
+  border-radius: 70% 15% 70% 15%;
+  animation-name: muhurthamPetalFall;
+}
+
+@keyframes muhurthamPetalFall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -3vh, 0) rotate(-40deg);
+  }
+  12% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotate(var(--particle-spin));
+  }
+}
+
+#album[data-celebration="maalai"] .album-celebration-particle {
+  width: 9px;
+  height: 17px;
+  border-radius: 90% 0 90% 0;
+  animation-name: garlandLeafSway;
+}
+
+@keyframes garlandLeafSway {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -3vh, 0) rotate(-35deg);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  50% {
+    transform: translate3d(0, 50vh, 0) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotate(150deg);
+  }
+}
+
+#album[data-celebration="reception"] .album-celebration-particle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  filter: blur(1px);
+  box-shadow: 0 0 18px var(--particle-color);
+  animation-name: receptionGlowRise;
+}
+
+@keyframes receptionGlowRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12vh, 0) scale(0.3);
+  }
+  35% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), -24vh, 0) scale(1.5);
+  }
+}
+
+#album[data-celebration="haldi"] .album-celebration-particle {
+  width: 12px;
+  height: 12px;
+  clip-path: polygon(50% 0, 62% 30%, 95% 15%, 82% 50%, 100% 75%, 65% 72%, 50% 100%, 35% 72%, 0 75%, 18% 50%, 5% 15%, 38% 30%);
+  animation-name: haldiMarigoldSpin;
+}
+
+@keyframes haldiMarigoldSpin {
+  0% {
+    opacity: 0;
+    transform: translateY(-3vh) rotate(0) scale(0.5);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotate(var(--particle-spin)) scale(1);
+  }
+}
+
+#album[data-celebration="outdoor"] .album-celebration-particle {
+  width: 12px;
+  height: 18px;
+  border-radius: 0 90% 0 90%;
+  animation-name: outdoorLeafDrift;
+}
+
+@keyframes outdoorLeafDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -3vh, 0) rotate(0);
+  }
+  15% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), 110vh, 0) rotate(var(--particle-spin));
+  }
+}
+
+#album[data-celebration="balloon"] .album-celebration-particle {
+  width: 13px;
+  height: 17px;
+  border-radius: 50% 50% 45% 45%;
+  box-shadow: inset -3px -3px 4px rgba(0, 0, 0, 0.12);
+  animation-name: birthdayBalloonRise;
+}
+
+#album[data-celebration="balloon"] .album-celebration-particle::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  height: 13px;
+  border-left: 1px solid var(--particle-color);
+}
+
+@keyframes birthdayBalloonRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8vh) rotate(-8deg);
+  }
+  15% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--particle-drift), -120vh, 0) rotate(8deg);
+  }
+}
+
+#album.celebrating h2 {
+  animation: albumTitlePop 0.68s cubic-bezier(0.22, 0.8, 0.3, 1) both;
+}
+
+#album.celebrating .mason > div {
+  animation: tileIn 0.6s ease both;
+}
+
+@keyframes albumTitlePop {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+  68% {
+    opacity: 1;
+    transform: translateY(0) scale(1.04);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.album-background-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+#album.has-background {
+  background: var(--bg);
+}
+
+#album.has-background .stk,
+#album.has-background header,
+#album.has-background .backrow {
+  background: transparent;
+}
+
+#album.has-background header {
+  box-shadow: none;
+}
+
+#album.has-background .backrow .back {
+  color: #fff;
+  border-color: var(--gold2);
+}
+
+#album.has-background h2,
+#album.has-background .bar,
+#album.has-background .mason {
+  position: relative;
+  z-index: 1;
+}
+
+#album.has-background h2 {
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
 }
 
 #album.open {

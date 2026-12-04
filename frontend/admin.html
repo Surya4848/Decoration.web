@@ -11,6 +11,53 @@
   <link rel="stylesheet" href="./src/styles/admin.css">
 </head>
 <body>
+  <section class="adm-auth-gate" id="adm-auth-gate" hidden aria-labelledby="adm-auth-title">
+    <div class="adm-auth-card">
+      <a class="logo gold adm-auth-logo" href="./index.html">Shubh Mangalam</a>
+      <h1 id="adm-auth-title">Admin sign in</h1>
+      <p class="adm-sub" id="adm-auth-description">Sign in to manage your website.</p>
+      <p class="adm-auth-error" id="adm-auth-error" role="alert" hidden></p>
+
+      <form class="adm-auth-form" id="adm-login-form" hidden>
+        <div class="adm-field">
+          <label for="adm-login-email">Email</label>
+          <input id="adm-login-email" type="email" autocomplete="username" required maxlength="254">
+        </div>
+        <div class="adm-field">
+          <label for="adm-login-password">Password</label>
+          <input id="adm-login-password" type="password" autocomplete="current-password" required maxlength="128">
+        </div>
+        <button class="adm-btn" type="submit">Sign in</button>
+      </form>
+
+      <form class="adm-auth-form" id="adm-setup-form" hidden>
+        <div class="adm-field">
+          <label for="adm-setup-name">Admin name</label>
+          <input id="adm-setup-name" type="text" autocomplete="name" required maxlength="80">
+        </div>
+        <div class="adm-field">
+          <label for="adm-setup-email">Admin email</label>
+          <input id="adm-setup-email" type="email" autocomplete="email" required maxlength="254">
+        </div>
+        <div class="adm-field">
+          <label for="adm-setup-password">Create password</label>
+          <input id="adm-setup-password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+          <small>Use at least 10 characters.</small>
+        </div>
+        <div class="adm-field">
+          <label for="adm-setup-confirm">Confirm password</label>
+          <input id="adm-setup-confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        </div>
+        <div class="adm-field" id="adm-setup-key-field" hidden>
+          <label for="adm-setup-key">Admin setup key</label>
+          <input id="adm-setup-key" type="password" autocomplete="one-time-code">
+        </div>
+        <button class="adm-btn" type="submit">Create admin account</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="adm-app" hidden>
   <header class="adm-top">
     <div class="adm-brand">
       <button id="adm-menu-toggle" class="adm-menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
@@ -29,15 +76,10 @@
     </div>
     <div class="adm-top-actions">
       <div class="adm-profile" id="adm-profile">
+        <img class="adm-profile-avatar" id="adm-top-profile-logo" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" hidden>
         <span class="adm-badge" id="adm-name-display">Admin</span>
-        <button id="adm-name-edit-btn" class="adm-link-btn" type="button">Edit Name</button>
+        <button class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-logout" type="button">Log out</button>
       </div>
-      <form class="adm-name-form" id="adm-name-form" hidden>
-        <label class="adm-sr" for="adm-name-input">Admin Name</label>
-        <input id="adm-name-input" type="text" maxlength="32" required placeholder="Admin name">
-        <button type="submit" class="adm-btn adm-btn-sm">Save</button>
-        <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-name-cancel">Cancel</button>
-      </form>
       <a class="adm-btn adm-btn-ghost adm-btn-sm" href="./index.html">Live Site</a>
     </div>
   </header>
@@ -63,6 +105,10 @@
         <div class="adm-cat-nav-title">Categories</div>
         <nav class="adm-tabs adm-cat-nav" id="adm-cat-menu" aria-label="Decoration categories"></nav>
       </div>
+
+      <nav class="adm-tabs adm-profile-nav" aria-label="Admin profile">
+        <button type="button" class="adm-tab" data-tab="profile">Profile</button>
+      </nav>
 
       <p class="adm-note">Changes save to browser storage and update the storefront immediately.</p>
     </aside>
@@ -188,6 +234,28 @@
           <div class="adm-field adm-full">
             <label for="cat-media">Category Picture or Video (uploaded to browser storage)</label>
             <input id="cat-media" type="file" accept="image/*,video/*">
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="cat-media-aspect">Display aspect ratio</label>
+                <select id="cat-media-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="cat-media-aspect" role="group" aria-label="Category cover aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="cat-media-fit">Picture fit</label>
+                <select id="cat-media-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
             <div class="adm-preview" id="cat-media-preview" hidden></div>
           </div>
           <div class="adm-full adm-form-actions">
@@ -212,7 +280,10 @@
         </div>
 
         <div class="adm-card adm-cover-card">
-          <div class="adm-cover-box" id="cat-det-cover"></div>
+          <div class="adm-cover-box" id="cat-det-cover">
+            <div class="adm-cover-current" id="cat-det-cover-current"></div>
+            <div class="adm-preview" id="cat-det-cover-preview" hidden></div>
+          </div>
           <div class="adm-cover-info">
             <h2>Category Cover Picture / Video</h2>
             <p class="adm-sub">Shown on the category card on the live website.</p>
@@ -220,6 +291,32 @@
               <label class="adm-btn adm-btn-sm" for="cat-det-cover-input">Upload Picture / Video</label>
               <input id="cat-det-cover-input" type="file" accept="image/*,video/*" hidden>
               <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-clear">Use Gradient Only</button>
+            </div>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="cat-det-cover-aspect">Display aspect ratio</label>
+                <select id="cat-det-cover-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="cat-det-cover-aspect" role="group" aria-label="Category cover aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="cat-det-cover-fit">Picture fit</label>
+                <select id="cat-det-cover-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="cat-det-cover-save" hidden>Save Cover</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-cancel" hidden>Cancel</button>
             </div>
           </div>
         </div>
@@ -233,6 +330,31 @@
           <div class="adm-field">
             <label for="item-media">Picture or Video</label>
             <input id="item-media" type="file" accept="image/*,video/*" required>
+          </div>
+          <div class="adm-field adm-full">
+            <label>Display sizing</label>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="item-aspect">Aspect ratio</label>
+                <select id="item-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="item-aspect" role="group" aria-label="Gallery item aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="item-fit">Picture fit</label>
+                <select id="item-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
           </div>
           <div class="adm-field adm-full" id="item-preview-wrap" hidden>
             <div class="adm-preview" id="item-preview"></div>
@@ -294,6 +416,29 @@
         </div>
 
         <form class="adm-card adm-form-grid" id="set-form">
+          <h2 class="adm-full">Website Font &amp; Colors</h2>
+          <p class="adm-sub adm-full">Paste a font-family value or declaration and CSS color values. Save Settings to apply them site-wide.</p>
+          <div class="adm-field adm-full">
+            <label for="set-site-font">Font family</label>
+            <input id="set-site-font" type="text" maxlength="140" spellcheck="false" placeholder='e.g. "Lora", Georgia, serif'>
+            <small>Example: font-family: "Lora", Georgia, serif; Google Fonts are loaded automatically when available.</small>
+          </div>
+          <div class="adm-field">
+            <label for="set-site-primary-color">Primary color (buttons and links)</label>
+            <input id="set-site-primary-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #7a1c24 or rgb(122, 28, 36)">
+          </div>
+          <div class="adm-field">
+            <label for="set-site-accent-color">Accent color (highlights)</label>
+            <input id="set-site-accent-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #9e2833 or hsl(355, 60%, 40%)">
+          </div>
+          <div class="adm-theme-preview adm-full" id="set-theme-preview" aria-live="polite">
+            <h3>Website design preview</h3>
+            <p>Wedding decorations made for your special day.</p>
+            <div class="adm-theme-preview-actions">
+              <button class="adm-theme-preview-button" type="button">Sample button</button>
+              <span class="adm-theme-preview-accent">Sample accent</span>
+            </div>
+          </div>
           <div class="adm-field">
             <label for="set-brand-name">Website Name (Brand Name)</label>
             <input id="set-brand-name" type="text" required maxlength="40" placeholder="Shubh Mangalam">
@@ -301,10 +446,6 @@
           <div class="adm-field">
             <label for="set-brand-tag">Tagline (optional)</label>
             <input id="set-brand-tag" type="text" maxlength="20" placeholder="Decor">
-          </div>
-          <div class="adm-field">
-            <label for="set-admin-name">Admin Name</label>
-            <input id="set-admin-name" type="text" required maxlength="32" placeholder="Admin">
           </div>
           <div class="adm-field">
             <label for="set-wa">WhatsApp Number (country code, no +)</label>
@@ -334,6 +475,40 @@
             <label for="set-hs">Hero Subtitle</label>
             <input id="set-hs" type="text" required maxlength="160">
           </div>
+          <div class="adm-field adm-full">
+            <label for="set-hero-video">Homepage Background Picture or Video</label>
+            <input id="set-hero-video" type="file" accept="image/*,video/*">
+            <p class="adm-sub">Choose a display ratio and fit, preview the media, then save to upload it (up to 100 MB).</p>
+            <div class="adm-media-options">
+              <div class="adm-field">
+                <label for="set-hero-aspect">Aspect ratio</label>
+                <select id="set-hero-aspect" class="adm-select">
+                  <option value="auto">Original media size</option>
+                  <option value="16:9">Widescreen (16:9)</option>
+                  <option value="4:3">Standard (4:3)</option>
+                  <option value="3:2">Photo (3:2)</option>
+                  <option value="1:1">Square (1:1)</option>
+                  <option value="9:16">Portrait (9:16)</option>
+                  <option value="free">Free crop (any size)</option>
+                </select>
+                <div class="adm-ratio-picker" data-ratio-select="set-hero-aspect" role="group" aria-label="Homepage background aspect ratio"></div>
+              </div>
+              <div class="adm-field">
+                <label for="set-hero-fit">Picture fit</label>
+                <select id="set-hero-fit" class="adm-select">
+                  <option value="cover">Fill frame (crop edges)</option>
+                  <option value="contain">Show full picture</option>
+                </select>
+              </div>
+            </div>
+            <div class="adm-preview" id="set-hero-video-preview" hidden></div>
+            <div class="adm-preview" id="set-hero-video-pending-preview" hidden></div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="set-hero-video-save" hidden>Save Background</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-hero-video-cancel" hidden>Cancel</button>
+            </div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-hero-video-clear" hidden>Remove Background Media</button>
+          </div>
           <div class="adm-field">
             <label for="set-y">Years Stat</label>
             <input id="set-y" type="text" required maxlength="12">
@@ -362,7 +537,68 @@
           </div>
         </div>
       </section>
+
+      <section class="adm-panel" id="tab-profile" aria-labelledby="profile-heading">
+        <div class="adm-head">
+          <div>
+            <h1 id="profile-heading">Admin Profile</h1>
+            <p class="adm-sub">Manage your profile picture, sign-in email, name, and password.</p>
+          </div>
+        </div>
+        <form class="adm-card adm-form-grid" id="adm-profile-form">
+          <div class="adm-profile-editor adm-full">
+            <img class="adm-profile-editor-avatar" id="adm-profile-logo-preview" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Profile logo preview" hidden>
+            <div class="adm-field">
+              <label for="adm-profile-logo">Profile logo</label>
+              <input id="adm-profile-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+              <small>PNG, JPEG, WebP, or GIF; maximum 1 MB.</small>
+              <button class="adm-btn adm-btn-ghost adm-btn-sm" id="adm-profile-logo-clear" type="button" hidden>Remove profile logo</button>
+            </div>
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-name">Admin name</label>
+            <input id="adm-profile-name" type="text" autocomplete="name" required maxlength="80">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-email">Admin email</label>
+            <input id="adm-profile-email" type="email" autocomplete="email" required maxlength="254">
+          </div>
+          <div class="adm-field adm-full">
+            <h2>Change password</h2>
+            <p class="adm-sub">Leave the new password fields blank to keep your current password.</p>
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-current-password">Current password</label>
+            <input id="adm-profile-current-password" type="password" autocomplete="current-password" maxlength="128">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-new-password">New password</label>
+            <input id="adm-profile-new-password" type="password" autocomplete="new-password" minlength="10" maxlength="128">
+          </div>
+          <div class="adm-field">
+            <label for="adm-profile-confirm-password">Confirm new password</label>
+            <input id="adm-profile-confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="128">
+          </div>
+          <div class="adm-full">
+            <button type="submit" class="adm-btn">Save Profile</button>
+          </div>
+        </form>
+      </section>
     </main>
+  </div>
+
+  <dialog class="adm-crop-dialog" id="adm-image-crop-dialog" aria-labelledby="adm-crop-title">
+    <h2 id="adm-crop-title">Crop Picture</h2>
+    <p>A crop area is selected. Drag inside it to move it, or drag outside to draw a new area.</p>
+    <div class="adm-crop-stage" id="adm-crop-stage">
+      <img id="adm-crop-image" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Picture crop selection">
+      <div class="adm-crop-selection" id="adm-crop-selection" hidden></div>
+    </div>
+    <div class="adm-form-actions">
+      <button type="button" class="adm-btn adm-btn-ghost" id="adm-crop-cancel">Cancel</button>
+      <button type="button" class="adm-btn" id="adm-crop-apply">Apply Crop</button>
+    </div>
+  </dialog>
   </div>
 
   <script type="module" src="./src/js/admin.js"></script>

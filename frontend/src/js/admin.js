@@ -13,7 +13,7 @@ import {
   getCategoryById,
   getInquiries,
   getSettings,
-  hydrateStore,
+  hydrateAdminStore,
   importAllData,
   isBackendOnline,
   removeCategoryItem,
@@ -21,10 +21,23 @@ import {
   resetAllData,
   resetReviewPrompt,
   saveSettings,
+  clearHeroMedia,
+  uploadHeroMedia,
   updateCategoryCover,
   updateInquiryStatus,
 } from "./store.js";
+import {
+  initializeAdminAuth,
+  logoutAdmin,
+  updateAdminProfile,
+} from "./adminAuth.js";
 import { openWhatsApp } from "./utils.js";
+import {
+  applyDesignTheme,
+  loadGoogleFont,
+  normalizeFontFamily,
+  normalizeThemeColor,
+} from "./theme.js";
 
 const toastEl = document.getElementById("adm-toast");
 const shellEl = document.getElementById("adm-shell");
@@ -35,8 +48,12 @@ const menuBtn = document.getElementById("adm-menu-toggle");
 let toastTimer = null;
 let activeTab = "overview";
 let activeCategoryId = null;
-let catPreviewUrl = "";
-let itemPreviewUrl = "";
+let adminProfile = null;
+let pendingProfileLogoDataUrl;
+const pendingPreviewUrls = new Map();
+const autoCroppedUploadFiles = new Map();
+const manuallyCroppedUploadFiles = new Map();
+const pendingCropVersions = new Map();
 
 function notify(msg) {
   toastEl.textContent = msg;
@@ -66,38 +83,534 @@ function toggleMenu() {
   menuBtn.setAttribute("aria-expanded", String(open));
 }
 
-function renderMediaPreview(container, url, mediaType, controls = false) {
+function mediaRatioCss(value) {
+  const allowed = ["16:9", "4:3", "3:2", "1:1", "9:16"];
+  return allowed.includes(value) ? value.replace(":", " / ") : "";
+}
+
+function applyPreviewSizing(container, aspectRatio, objectFit) {
+  const ratio = mediaRatioCss(aspectRatio);
+  const media = container.querySelector("img, video");
+  if (ratio) {
+    const [width, height] = aspectRatio.split(":").map(Number);
+    container.style.aspectRatio = ratio;
+    container.style.width = `min(100%, ${Math.min(320, (240 * width) / height)}px)`;
+  } else if (media) {
+    const isVideo = media.tagName === "VIDEO";
+    const width = isVideo ? media.videoWidth : media.naturalWidth;
+    const height = isVideo ? media.videoHeight : media.naturalHeight;
+    if (width && height) {
+      const naturalRatio = width / height;
+      container.style.aspectRatio = `${width} / ${height}`;
+      container.style.width = `min(100%, ${Math.min(320, 240 * naturalRatio)}px)`;
+    } else {
+      container.style.removeProperty("aspect-ratio");
+      container.style.removeProperty("width");
+    }
+  } else {
+    container.style.removeProperty("aspect-ratio");
+    container.style.removeProperty("width");
+  }
+  container.querySelectorAll("img, video").forEach((media) => {
+    media.style.objectFit = objectFit === "contain" ? "contain" : "cover";
+  });
+}
+
+function syncAspectRatioPickers() {
+  document.querySelectorAll(".adm-ratio-picker").forEach((picker) => {
+    const select = document.getElementById(picker.dataset.ratioSelect);
+    picker.querySelectorAll(".adm-ratio-choice").forEach((choice) => {
+      choice.setAttribute("aria-pressed", String(choice.dataset.value === select.value));
+    });
+  });
+}
+
+function initAspectRatioPickers() {
+  document.querySelectorAll(".adm-ratio-picker").forEach((picker) => {
+    const select = document.getElementById(picker.dataset.ratioSelect);
+    Array.from(select.options).forEach((option) => {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.className = "adm-ratio-choice";
+      choice.dataset.value = option.value;
+      choice.setAttribute("aria-label", option.textContent);
+
+      const ratioParts = ["auto", "free"].includes(option.value)
+        ? [4, 3]
+        : option.value.split(":").map(Number);
+      const scale = Math.min(42 / ratioParts[0], 28 / ratioParts[1]);
+      const shape = document.createElement("span");
+      shape.className = "adm-ratio-shape";
+      shape.setAttribute("aria-hidden", "true");
+      shape.style.width = `${ratioParts[0] * scale}px`;
+      shape.style.height = `${ratioParts[1] * scale}px`;
+
+      const label = document.createElement("span");
+      label.className = "adm-ratio-label";
+      label.textContent = option.value === "auto"
+        ? "Original"
+        : option.value === "free"
+          ? "Free crop"
+          : option.value;
+
+      choice.append(shape, label);
+      choice.addEventListener("click", () => {
+        select.value = option.value;
+        const changeEvent = new select.ownerDocument.defaultView.Event("change", { bubbles: true });
+        select.dispatchEvent(changeEvent);
+      });
+      picker.appendChild(choice);
+    });
+    select.hidden = true;
+    select.addEventListener("change", syncAspectRatioPickers);
+  });
+  syncAspectRatioPickers();
+}
+
+function cropAspectRatio(value) {
+  if (!mediaRatioCss(value)) return null;
+  const [width, height] = value.split(":").map(Number);
+  return width / height;
+}
+
+function finishCropSession(result) {
+  const dialog = document.getElementById("adm-image-crop-dialog");
+  const session = dialog.cropSession;
+  if (!session) return;
+  dialog.cropSession = null;
+  URL.revokeObjectURL(session.url);
+  dialog.close();
+  session.resolve(result);
+}
+
+function updateCropSelection(session, point) {
+  const { start, bounds, ratio } = session;
+  const deltaX = point.x - start.x;
+  const deltaY = point.y - start.y;
+  const directionX = deltaX < 0 ? -1 : 1;
+  const directionY = deltaY < 0 ? -1 : 1;
+  let width = Math.min(Math.abs(deltaX), directionX > 0 ? bounds.width - start.x : start.x);
+  let height = Math.min(Math.abs(deltaY), directionY > 0 ? bounds.height - start.y : start.y);
+  if (ratio) {
+    width = Math.min(width, height * ratio);
+    height = width / ratio;
+  }
+  const selection = {
+    left: directionX < 0 ? start.x - width : start.x,
+    top: directionY < 0 ? start.y - height : start.y,
+    width,
+    height,
+  };
+  session.selection = selection;
+  showCropSelection(selection);
+}
+
+function showCropSelection(selection) {
+  const box = document.getElementById("adm-crop-selection");
+  box.hidden = selection.width < 2 || selection.height < 2;
+  box.style.left = `${selection.left}px`;
+  box.style.top = `${selection.top}px`;
+  box.style.width = `${selection.width}px`;
+  box.style.height = `${selection.height}px`;
+}
+
+function cropImageFile(file, image, selection, imageBounds) {
+  const sourceX = Math.max(0, Math.round((selection.left * image.naturalWidth) / imageBounds.width));
+  const sourceY = Math.max(0, Math.round((selection.top * image.naturalHeight) / imageBounds.height));
+  const sourceWidth = Math.min(
+    image.naturalWidth - sourceX,
+    Math.max(1, Math.round((selection.width * image.naturalWidth) / imageBounds.width))
+  );
+  const sourceHeight = Math.min(
+    image.naturalHeight - sourceY,
+    Math.max(1, Math.round((selection.height * image.naturalHeight) / imageBounds.height))
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = sourceWidth;
+  canvas.height = sourceHeight;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Your browser could not prepare the crop.");
+  context.drawImage(
+    image,
+    sourceX,
+    sourceY,
+    sourceWidth,
+    sourceHeight,
+    0,
+    0,
+    sourceWidth,
+    sourceHeight
+  );
+  const outputType = ["image/jpeg", "image/png", "image/webp"].includes(file.type)
+    ? file.type
+    : "image/png";
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error("Your browser could not create the cropped picture."));
+        return;
+      }
+      const extension = blob.type === "image/jpeg"
+        ? "jpg"
+        : blob.type === "image/webp"
+          ? "webp"
+          : "png";
+      const baseName = file.name.replace(/\.[^.]+$/, "");
+      resolve(new document.defaultView.File([blob], `${baseName}-cropped.${extension}`, {
+        type: blob.type,
+        lastModified: Date.now(),
+      }));
+    }, outputType);
+  });
+}
+
+function centerCropFileToRatio(file, ratio) {
+  const image = new document.defaultView.Image();
+  const url = URL.createObjectURL(file);
+  return new Promise((resolve, reject) => {
+    image.onload = async () => {
+      try {
+        const bounds = { width: image.naturalWidth, height: image.naturalHeight };
+        let width = bounds.width;
+        let height = bounds.height;
+        let left = 0;
+        let top = 0;
+        if (width / height > ratio) {
+          width = Math.round(height * ratio);
+          left = Math.round((bounds.width - width) / 2);
+        } else {
+          height = Math.round(width / ratio);
+          top = Math.round((bounds.height - height) / 2);
+        }
+        resolve(await cropImageFile(file, image, { left, top, width, height }, bounds));
+      } catch (error) {
+        reject(error);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read the selected picture."));
+    };
+    image.src = url;
+  });
+}
+
+function openImageCropDialog(file, aspectRatio) {
+  const dialog = document.getElementById("adm-image-crop-dialog");
+  const image = document.getElementById("adm-crop-image");
+  const stage = document.getElementById("adm-crop-stage");
+  const selectionBox = document.getElementById("adm-crop-selection");
+  const applyButton = document.getElementById("adm-crop-apply");
+  const url = URL.createObjectURL(file);
+  selectionBox.hidden = true;
+  applyButton.disabled = true;
+  return new Promise((resolve) => {
+    const session = {
+      file,
+      image,
+      stage,
+      ratio: cropAspectRatio(aspectRatio),
+      url,
+      resolve,
+      selection: null,
+    };
+    dialog.cropSession = session;
+    image.onload = () => {
+      if (aspectRatio === "auto") session.ratio = image.naturalWidth / image.naturalHeight;
+      const bounds = image.getBoundingClientRect();
+      session.bounds = { width: bounds.width, height: bounds.height };
+      const ratio = session.ratio || image.naturalWidth / image.naturalHeight;
+      let width = bounds.width;
+      let height = bounds.height;
+      if (width / height > ratio) {
+        width = height * ratio;
+      } else {
+        height = width / ratio;
+      }
+      if (aspectRatio === "free") {
+        width *= 0.9;
+        height *= 0.9;
+      }
+      session.selection = {
+        left: (bounds.width - width) / 2,
+        top: (bounds.height - height) / 2,
+        width,
+        height,
+      };
+      showCropSelection(session.selection);
+      applyButton.disabled = false;
+    };
+    image.onerror = () => {
+      notify("Could not open this picture for cropping.");
+      finishCropSession(null);
+    };
+    image.src = url;
+    dialog.showModal();
+  });
+}
+
+function bindImageCropDialog() {
+  const dialog = document.getElementById("adm-image-crop-dialog");
+  const stage = document.getElementById("adm-crop-stage");
+  const image = document.getElementById("adm-crop-image");
+
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    finishCropSession(null);
+  });
+
+  stage.addEventListener("pointerdown", (event) => {
+    const session = dialog.cropSession;
+    if (!session || image.complete === false || event.button !== 0) return;
+    const bounds = image.getBoundingClientRect();
+    const x = Math.max(0, Math.min(bounds.width, event.clientX - bounds.left));
+    const y = Math.max(0, Math.min(bounds.height, event.clientY - bounds.top));
+    session.bounds = { width: bounds.width, height: bounds.height };
+    const selection = session.selection;
+    if (
+      selection
+      && x >= selection.left
+      && x <= selection.left + selection.width
+      && y >= selection.top
+      && y <= selection.top + selection.height
+    ) {
+      session.moveStart = { x, y, ...selection };
+      stage.setPointerCapture(event.pointerId);
+      return;
+    }
+    session.moveStart = null;
+    session.start = { x, y };
+    session.selection = null;
+    updateCropSelection(session, { x, y });
+    stage.setPointerCapture(event.pointerId);
+  });
+
+  stage.addEventListener("pointermove", (event) => {
+    const session = dialog.cropSession;
+    if (!session || !stage.hasPointerCapture(event.pointerId)) return;
+    const bounds = image.getBoundingClientRect();
+    if (session.moveStart) {
+      const { moveStart } = session;
+      const selection = {
+        left: Math.max(0, Math.min(bounds.width - moveStart.width, moveStart.left + event.clientX - bounds.left - moveStart.x)),
+        top: Math.max(0, Math.min(bounds.height - moveStart.height, moveStart.top + event.clientY - bounds.top - moveStart.y)),
+        width: moveStart.width,
+        height: moveStart.height,
+      };
+      session.selection = selection;
+      showCropSelection(selection);
+      return;
+    }
+    if (!session.start) return;
+    updateCropSelection(session, {
+      x: Math.max(0, Math.min(bounds.width, event.clientX - bounds.left)),
+      y: Math.max(0, Math.min(bounds.height, event.clientY - bounds.top)),
+    });
+  });
+
+  stage.addEventListener("pointerup", () => {
+    if (dialog.cropSession) {
+      dialog.cropSession.start = null;
+      dialog.cropSession.moveStart = null;
+    }
+  });
+
+  document.getElementById("adm-crop-cancel").addEventListener("click", () => {
+    finishCropSession(null);
+  });
+
+  document.getElementById("adm-crop-apply").addEventListener("click", async () => {
+    const session = dialog.cropSession;
+    if (!session) return;
+    if (!session.selection || session.selection.width < 8 || session.selection.height < 8) {
+      notify("Drag over the picture to choose the crop area.");
+      return;
+    }
+    try {
+      const croppedFile = await cropImageFile(
+        session.file,
+        session.image,
+        session.selection,
+        session.bounds
+      );
+      finishCropSession(croppedFile);
+    } catch (error) {
+      notify(`Could not crop picture: ${error.message}`);
+    }
+  });
+}
+
+function setPendingPreviewUrl(inputId, file) {
+  const previousUrl = pendingPreviewUrls.get(inputId);
+  if (previousUrl) URL.revokeObjectURL(previousUrl);
+  const nextUrl = URL.createObjectURL(file);
+  pendingPreviewUrls.set(inputId, nextUrl);
+  return nextUrl;
+}
+
+function clearPendingUpload(inputId) {
+  const previewUrl = pendingPreviewUrls.get(inputId);
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  pendingPreviewUrls.delete(inputId);
+  autoCroppedUploadFiles.delete(inputId);
+  manuallyCroppedUploadFiles.delete(inputId);
+  pendingCropVersions.set(inputId, (pendingCropVersions.get(inputId) || 0) + 1);
+}
+
+function getPendingUpload(inputId) {
+  return manuallyCroppedUploadFiles.get(inputId)
+    || autoCroppedUploadFiles.get(inputId)
+    || document.getElementById(inputId).files?.[0]
+    || null;
+}
+
+function removePendingUpload(inputId) {
+  if (inputId === "cat-media") {
+    clearCategoryPreview();
+  } else if (inputId === "cat-det-cover-input") {
+    clearCategoryCoverPreview();
+  } else if (inputId === "set-hero-video") {
+    clearHeroMediaPreview();
+  } else {
+    document.getElementById(inputId).value = "";
+    clearPendingUpload(inputId);
+    document.getElementById("item-preview-wrap").hidden = true;
+    document.getElementById("item-preview").innerHTML = "";
+  }
+}
+
+function selectedAspectRatio(selectId) {
+  const ratio = document.getElementById(selectId).value;
+  return ratio === "free" ? "auto" : ratio;
+}
+
+function renderPendingUploadPreview(container, inputId, file, aspectId, fitId, cropSource = file) {
+  const mediaType = file.type.startsWith("video/") ? "video" : "image";
+  const url = setPendingPreviewUrl(inputId, file);
+  const onCrop = mediaType === "image"
+    ? async () => {
+      try {
+        const crop = await openImageCropDialog(
+          cropSource,
+          document.getElementById(aspectId).value
+        );
+        if (!crop) return;
+        pendingCropVersions.set(inputId, (pendingCropVersions.get(inputId) || 0) + 1);
+        autoCroppedUploadFiles.delete(inputId);
+        manuallyCroppedUploadFiles.set(inputId, crop);
+        renderPendingUploadPreview(container, inputId, crop, aspectId, fitId, cropSource);
+      } catch (error) {
+        notify(`Could not crop picture: ${error.message}`);
+      }
+    }
+    : null;
+  renderMediaPreview(
+    container,
+    url,
+    mediaType,
+    mediaType === "video",
+    document.getElementById(aspectId).value,
+    document.getElementById(fitId).value,
+    onCrop,
+    () => removePendingUpload(inputId)
+  );
+}
+
+function updatePendingAspectCrop(inputId, container, aspectId, fitId) {
+  const file = document.getElementById(inputId).files?.[0];
+  if (!file) return;
+  const version = (pendingCropVersions.get(inputId) || 0) + 1;
+  pendingCropVersions.set(inputId, version);
+  autoCroppedUploadFiles.delete(inputId);
+  manuallyCroppedUploadFiles.delete(inputId);
+  renderPendingUploadPreview(container, inputId, file, aspectId, fitId, file);
+
+  const ratio = cropAspectRatio(document.getElementById(aspectId).value);
+  if (!ratio || !file.type.startsWith("image/")) return;
+  centerCropFileToRatio(file, ratio).then((croppedFile) => {
+    if (pendingCropVersions.get(inputId) !== version) return;
+    autoCroppedUploadFiles.set(inputId, croppedFile);
+    renderPendingUploadPreview(container, inputId, croppedFile, aspectId, fitId, file);
+  }).catch((error) => {
+    if (pendingCropVersions.get(inputId) === version) {
+      notify(`Could not resize picture: ${error.message}`);
+    }
+  });
+}
+
+function renderMediaPreview(
+  container,
+  url,
+  mediaType,
+  controls = false,
+  aspectRatio = "auto",
+  objectFit = "cover",
+  onCrop = null,
+  onRemove = null
+) {
   container.innerHTML = "";
   if (!url) return;
+  applyPreviewSizing(container, aspectRatio, objectFit);
   if (mediaType === "video") {
     const vid = document.createElement("video");
-    vid.src = url;
     vid.controls = controls;
     vid.muted = !controls;
     vid.playsInline = true;
+    vid.style.objectFit = objectFit === "contain" ? "contain" : "cover";
     if (!controls) {
       vid.autoplay = true;
       vid.loop = true;
     }
+    vid.addEventListener("loadedmetadata", () => {
+      applyPreviewSizing(container, aspectRatio, objectFit);
+    }, { once: true });
+    vid.src = url;
     container.appendChild(vid);
+    if (onRemove) appendPreviewRemoveButton(container, onRemove);
   } else {
     const img = document.createElement("img");
-    img.src = url;
     img.alt = "Uploaded media";
+    img.style.objectFit = objectFit === "contain" ? "contain" : "cover";
+    img.addEventListener("load", () => {
+      applyPreviewSizing(container, aspectRatio, objectFit);
+    }, { once: true });
+    img.src = url;
     container.appendChild(img);
+    if (onCrop) {
+      const cropButton = document.createElement("button");
+      cropButton.type = "button";
+      cropButton.className = "adm-preview-crop";
+      cropButton.textContent = "Crop";
+      cropButton.setAttribute("aria-label", "Crop uploaded picture");
+      cropButton.addEventListener("click", onCrop);
+      container.appendChild(cropButton);
+    }
+    if (onRemove) appendPreviewRemoveButton(container, onRemove);
   }
 }
 
-async function mountMedia(container, mediaRef, fallbackColors, controls = false) {
+function appendPreviewRemoveButton(container, onRemove) {
+  const removeButton = document.createElement("button");
+  removeButton.type = "button";
+  removeButton.className = "adm-preview-remove";
+  removeButton.textContent = "\u00d7";
+  removeButton.setAttribute("aria-label", "Remove selected upload");
+  removeButton.addEventListener("click", onRemove);
+  container.appendChild(removeButton);
+}
+
+async function mountMedia(container, mediaRef, fallbackColors, controls = false, aspectRatio = "auto", objectFit = "cover") {
   container.style.background = `linear-gradient(135deg, ${fallbackColors[0]}, ${fallbackColors[1]})`;
   if (mediaRef?.url) {
-    renderMediaPreview(container, mediaRef.url, mediaRef.mediaType || "image", controls);
+    renderMediaPreview(container, mediaRef.url, mediaRef.mediaType || "image", controls, aspectRatio, objectFit);
     return;
   }
   if (mediaRef?.id) {
     const rec = await getMediaRecord(mediaRef.id);
     if (rec) {
-      renderMediaPreview(container, rec.url, rec.mediaType, controls);
+      renderMediaPreview(container, rec.url, rec.mediaType, controls, aspectRatio, objectFit);
     }
   }
 }
@@ -106,12 +619,20 @@ function renderAdminIdentity() {
   const s = getSettings();
   const brand = s.brandName || "Shubh Mangalam";
   const fullBrand = s.brandTag ? `${brand} ${s.brandTag}` : brand;
-  const name = s.adminName || "Admin";
+  const name = adminProfile?.name || s.adminName || "Admin";
 
   document.title = `Admin Panel – ${fullBrand}`;
   document.getElementById("adm-brand-display").textContent = brand;
   document.getElementById("adm-name-display").textContent = name;
   document.getElementById("ov-admin-name").textContent = name;
+  const logo = document.getElementById("adm-top-profile-logo");
+  if (adminProfile?.logoDataUrl) {
+    logo.src = adminProfile.logoDataUrl;
+    logo.hidden = false;
+  } else {
+    logo.removeAttribute("src");
+    logo.hidden = true;
+  }
   const noteEl = document.querySelector(".adm-note");
   if (noteEl) {
     noteEl.textContent = isBackendOnline()
@@ -151,7 +672,7 @@ function switchTab(tabId) {
   if (tabId !== "category-detail") {
     activeCategoryId = null;
   }
-  document.querySelectorAll("#adm-tabs .adm-tab").forEach((btn) => {
+  document.querySelectorAll("[data-tab]").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === tabId);
   });
   document.querySelectorAll(".adm-panel").forEach((panel) => {
@@ -176,10 +697,7 @@ function hideAddItemForm() {
   const form = document.getElementById("cat-item-form");
   form.hidden = true;
   form.reset();
-  if (itemPreviewUrl) {
-    URL.revokeObjectURL(itemPreviewUrl);
-    itemPreviewUrl = "";
-  }
+  clearPendingUpload("item-media");
   document.getElementById("item-preview-wrap").hidden = true;
   document.getElementById("item-preview").innerHTML = "";
 }
@@ -197,14 +715,25 @@ function renderCategoryDetail() {
   document.getElementById("cat-det-count").textContent =
     `${items.length} uploaded ${items.length === 1 ? "item" : "items"}`;
 
-  const coverBox = document.getElementById("cat-det-cover");
-  coverBox.innerHTML = "";
-  mountMedia(
-    coverBox,
-    { url: cat.coverMediaUrl, id: cat.coverMediaId, mediaType: cat.coverMediaType },
-    cat.colors,
-    false
-  );
+  const coverCurrent = document.getElementById("cat-det-cover-current");
+  const coverPreview = document.getElementById("cat-det-cover-preview");
+  const hasStagedCover = Boolean(getPendingUpload("cat-det-cover-input"));
+  coverCurrent.hidden = hasStagedCover;
+  coverPreview.hidden = !hasStagedCover;
+  if (!hasStagedCover) {
+    coverCurrent.innerHTML = "";
+    document.getElementById("cat-det-cover-aspect").value = cat.coverAspectRatio || "auto";
+    document.getElementById("cat-det-cover-fit").value = cat.coverObjectFit || "cover";
+    mountMedia(
+      coverCurrent,
+      { url: cat.coverMediaUrl, id: cat.coverMediaId, mediaType: cat.coverMediaType },
+      cat.colors,
+      false,
+      cat.coverAspectRatio || "auto",
+      cat.coverObjectFit || "cover"
+    );
+    syncAspectRatioPickers();
+  }
 
   const itemsGrid = document.getElementById("cat-det-items");
   itemsGrid.innerHTML = "";
@@ -227,7 +756,9 @@ function renderCategoryDetail() {
       mediaBox,
       { url: item.mediaUrl, id: item.mediaId, mediaType: item.mediaType },
       cat.colors,
-      item.mediaType === "video"
+      item.mediaType === "video",
+      item.aspectRatio || "auto",
+      item.objectFit || "cover"
     );
 
     const body = document.createElement("div");
@@ -425,7 +956,9 @@ function renderCategories() {
       swatch,
       { url: cat.coverMediaUrl, id: cat.coverMediaId, mediaType: cat.coverMediaType },
       cat.colors,
-      false
+      false,
+      cat.coverAspectRatio || "auto",
+      cat.coverObjectFit || "cover"
     );
 
     const body = document.createElement("div");
@@ -531,9 +1064,11 @@ function renderReviews() {
 
 function populateSettingsForm() {
   const s = getSettings();
+  document.getElementById("set-site-font").value = s.siteFontFamily || "";
+  document.getElementById("set-site-primary-color").value = s.sitePrimaryColor || "";
+  document.getElementById("set-site-accent-color").value = s.siteAccentColor || "";
   document.getElementById("set-brand-name").value = s.brandName || "Shubh Mangalam";
   document.getElementById("set-brand-tag").value = s.brandTag ?? "Decor";
-  document.getElementById("set-admin-name").value = s.adminName || "Admin";
   document.getElementById("set-wa").value = s.whatsapp;
   document.getElementById("set-ig").value = s.instagram;
   document.getElementById("set-p1").value = s.phone1;
@@ -544,9 +1079,47 @@ function populateSettingsForm() {
   document.getElementById("set-y").value = s.statYears;
   document.getElementById("set-e").value = s.statEvents;
   document.getElementById("set-happy").value = s.statHappiness;
+  document.getElementById("set-hero-aspect").value = s.heroAspectRatio || "auto";
+  document.getElementById("set-hero-fit").value = s.heroObjectFit || "cover";
+  syncAspectRatioPickers();
+  updateDesignThemePreview();
+
+  const videoPreview = document.getElementById("set-hero-video-preview");
+  const clearVideoButton = document.getElementById("set-hero-video-clear");
+  videoPreview.innerHTML = "";
+  const hasMedia = Boolean(s.heroVideoUrl || s.heroVideoId);
+  videoPreview.hidden = !hasMedia;
+  clearVideoButton.hidden = !hasMedia;
+  if (hasMedia) {
+    mountMedia(videoPreview, {
+      url: s.heroVideoUrl,
+      id: s.heroVideoId,
+      mediaType: s.heroVideoType || "video",
+    }, ["#000", "#000"], true, s.heroAspectRatio || "auto", s.heroObjectFit || "cover");
+  }
+}
+
+function populateAdminProfileForm() {
+  const profile = adminProfile || {};
+  document.getElementById("adm-profile-name").value = profile.name || "";
+  document.getElementById("adm-profile-email").value = profile.email || "";
+
+  const logoDataUrl = pendingProfileLogoDataUrl === undefined
+    ? profile.logoDataUrl || ""
+    : pendingProfileLogoDataUrl;
+  const preview = document.getElementById("adm-profile-logo-preview");
+  if (logoDataUrl) {
+    preview.src = logoDataUrl;
+    preview.hidden = false;
+  } else {
+    preview.removeAttribute("src");
+    preview.hidden = true;
+  }
+  document.getElementById("adm-profile-logo-clear").hidden = !logoDataUrl;
 }
 
 function renderAll() {
+  applyDesignTheme(getSettings());
   renderAdminIdentity();
   renderCategoryMenu();
   renderOverview();
@@ -557,24 +1130,122 @@ function renderAll() {
   }
   renderReviews();
   populateSettingsForm();
+  populateAdminProfileForm();
+}
+
+function updateDesignThemePreview() {
+  const preview = document.getElementById("set-theme-preview");
+  const values = [
+    ["set-site-font", normalizeFontFamily, ["--theme-preview-font-body", "--theme-preview-font-heading"]],
+    ["set-site-primary-color", normalizeThemeColor, ["--theme-preview-primary"]],
+    ["set-site-accent-color", normalizeThemeColor, ["--theme-preview-accent"]],
+  ];
+
+  values.forEach(([inputId, normalize, properties]) => {
+    const input = document.getElementById(inputId);
+    const rawValue = input.value.trim();
+    const value = normalize(rawValue);
+    input.setAttribute("aria-invalid", String(Boolean(rawValue && !value)));
+
+    properties.forEach((property) => {
+      if (value) {
+        preview.style.setProperty(property, value);
+      } else {
+        preview.style.removeProperty(property);
+      }
+    });
+
+    if (inputId === "set-site-font" && value) loadGoogleFont(value);
+  });
+}
+
+function getDesignThemeFormValues() {
+  const fields = [
+    ["set-site-font", "siteFontFamily", normalizeFontFamily, "Enter a valid CSS font-family value."],
+    ["set-site-primary-color", "sitePrimaryColor", normalizeThemeColor, "Enter a valid CSS primary color."],
+    ["set-site-accent-color", "siteAccentColor", normalizeThemeColor, "Enter a valid CSS accent color."],
+  ];
+  const result = {};
+
+  for (const [inputId, settingKey, normalize, message] of fields) {
+    const input = document.getElementById(inputId);
+    const rawValue = input.value.trim();
+    const value = normalize(rawValue);
+    if (rawValue && !value) {
+      input.focus();
+      notify(message);
+      return null;
+    }
+    result[settingKey] = value;
+  }
+
+  return result;
 }
 
 function clearCategoryPreview() {
-  if (catPreviewUrl) {
-    URL.revokeObjectURL(catPreviewUrl);
-    catPreviewUrl = "";
-  }
+  clearPendingUpload("cat-media");
   document.getElementById("cat-media").value = "";
   const prev = document.getElementById("cat-media-preview");
   prev.innerHTML = "";
   prev.hidden = true;
   document.getElementById("cat-media-clear").hidden = true;
+  document.getElementById("cat-media-aspect").value = "auto";
+  document.getElementById("cat-media-fit").value = "cover";
+  syncAspectRatioPickers();
+  applyPreviewSizing(prev, "auto", "cover");
+}
+
+function clearCategoryCoverPreview() {
+  clearPendingUpload("cat-det-cover-input");
+  document.getElementById("cat-det-cover-input").value = "";
+  const preview = document.getElementById("cat-det-cover-preview");
+  preview.innerHTML = "";
+  preview.hidden = true;
+  document.getElementById("cat-det-cover-current").hidden = false;
+  document.getElementById("cat-det-cover-save").hidden = true;
+  document.getElementById("cat-det-cover-cancel").hidden = true;
+}
+
+function clearHeroMediaPreview() {
+  clearPendingUpload("set-hero-video");
+  document.getElementById("set-hero-video").value = "";
+  const preview = document.getElementById("set-hero-video-pending-preview");
+  preview.innerHTML = "";
+  preview.hidden = true;
+  document.getElementById("set-hero-video-save").hidden = true;
+  document.getElementById("set-hero-video-cancel").hidden = true;
+}
+
+function isSupportedMediaFile(file) {
+  return file && (file.type.startsWith("image/") || file.type.startsWith("video/"));
+}
+
+function bindPreviewSizing(aspectId, fitId, previewIds, inputId) {
+  const update = () => {
+    const aspectRatio = document.getElementById(aspectId).value;
+    const objectFit = document.getElementById(fitId).value;
+    previewIds.forEach((id) => {
+      applyPreviewSizing(document.getElementById(id), aspectRatio, objectFit);
+    });
+  };
+  document.getElementById(aspectId).addEventListener("change", () => {
+    update();
+    updatePendingAspectCrop(inputId, document.getElementById(previewIds[previewIds.length - 1]), aspectId, fitId);
+  });
+  document.getElementById(fitId).addEventListener("change", update);
 }
 
 function bindEvents() {
   menuBtn.addEventListener("click", toggleMenu);
   document.getElementById("adm-side-close").addEventListener("click", closeMobileDrawer);
   backdropEl.addEventListener("click", closeMobileDrawer);
+  [
+    "set-site-font",
+    "set-site-primary-color",
+    "set-site-accent-color",
+  ].forEach((inputId) => {
+    document.getElementById(inputId).addEventListener("input", updateDesignThemePreview);
+  });
 
   // Editable website brand name in header
   const brandView = document.getElementById("adm-brand-view");
@@ -608,37 +1279,90 @@ function bindEvents() {
     notify(`Website name updated to "${nextTag ? `${nextBrand} ${nextTag}` : nextBrand}".`);
   });
 
-  // Editable admin name in header
-  const profileBox = document.getElementById("adm-profile");
-  const nameForm = document.getElementById("adm-name-form");
-  const nameInput = document.getElementById("adm-name-input");
-
-  document.getElementById("adm-name-edit-btn").addEventListener("click", () => {
-    nameInput.value = getSettings().adminName || "Admin";
-    profileBox.hidden = true;
-    nameForm.hidden = false;
-    nameInput.focus();
-  });
-
-  document.getElementById("adm-name-cancel").addEventListener("click", () => {
-    nameForm.hidden = true;
-    profileBox.hidden = false;
-  });
-
-  nameForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const nextName = nameInput.value.trim();
-    if (!nextName) return;
-    await saveSettings({ ...getSettings(), adminName: nextName });
-    nameForm.hidden = true;
-    profileBox.hidden = false;
-    renderAll();
-    notify(`Admin name updated to "${nextName}".`);
-  });
-
   document.getElementById("adm-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-tab]");
     if (btn) switchTab(btn.dataset.tab);
+  });
+
+  document.querySelector(".adm-profile-nav").addEventListener("click", () => switchTab("profile"));
+
+  document.getElementById("adm-logout").addEventListener("click", async () => {
+    try {
+      await logoutAdmin();
+      window.location.reload();
+    } catch (error) {
+      notify(`Could not log out: ${error.message}`);
+    }
+  });
+
+  document.getElementById("adm-profile-logo").addEventListener("change", (event) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type) || file.size > 1_000_000) {
+      notify("Choose a PNG, JPEG, WebP, or GIF image smaller than 1 MB.");
+      input.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") {
+        notify("Could not read the selected profile logo.");
+        return;
+      }
+      pendingProfileLogoDataUrl = reader.result;
+      populateAdminProfileForm();
+    };
+    reader.onerror = () => notify("Could not read the selected profile logo.");
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById("adm-profile-logo-clear").addEventListener("click", () => {
+    pendingProfileLogoDataUrl = "";
+    document.getElementById("adm-profile-logo").value = "";
+    populateAdminProfileForm();
+  });
+
+  document.getElementById("adm-profile-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const currentPassword = document.getElementById("adm-profile-current-password").value;
+    const newPassword = document.getElementById("adm-profile-new-password").value;
+    const confirmPassword = document.getElementById("adm-profile-confirm-password").value;
+    if (newPassword !== confirmPassword) {
+      notify("The new passwords do not match.");
+      return;
+    }
+    if (newPassword && !currentPassword) {
+      notify("Enter your current password to change it.");
+      return;
+    }
+    if (!newPassword && (currentPassword || confirmPassword)) {
+      notify("Enter a new password or clear the password fields.");
+      return;
+    }
+
+    const profileData = {
+      name: document.getElementById("adm-profile-name").value,
+      email: document.getElementById("adm-profile-email").value,
+      currentPassword,
+      newPassword,
+    };
+    if (pendingProfileLogoDataUrl !== undefined) {
+      profileData.logoDataUrl = pendingProfileLogoDataUrl;
+    }
+
+    try {
+      const { profile } = await updateAdminProfile(profileData);
+      adminProfile = profile;
+      pendingProfileLogoDataUrl = undefined;
+      document.getElementById("adm-profile-current-password").value = "";
+      document.getElementById("adm-profile-new-password").value = "";
+      document.getElementById("adm-profile-confirm-password").value = "";
+      renderAll();
+      notify("Admin profile saved.");
+    } catch (error) {
+      notify(`Could not save admin profile: ${error.message}`);
+    }
   });
 
   document.querySelectorAll("[data-jump]").forEach((btn) => {
@@ -661,13 +1385,25 @@ function bindEvents() {
     notify("Inquiry added.");
   });
 
+  initAspectRatioPickers();
+  bindImageCropDialog();
+  bindPreviewSizing("cat-media-aspect", "cat-media-fit", ["cat-media-preview"], "cat-media");
+  bindPreviewSizing(
+    "cat-det-cover-aspect",
+    "cat-det-cover-fit",
+    ["cat-det-cover-preview"],
+    "cat-det-cover-input"
+  );
+  bindPreviewSizing("item-aspect", "item-fit", ["item-preview"], "item-media");
+  bindPreviewSizing("set-hero-aspect", "set-hero-fit", [
+    "set-hero-video-preview",
+    "set-hero-video-pending-preview",
+  ], "set-hero-video");
+
   // Add category with picture/video preview
   document.getElementById("cat-media").addEventListener("change", (e) => {
     const file = e.target.files?.[0];
-    if (catPreviewUrl) {
-      URL.revokeObjectURL(catPreviewUrl);
-      catPreviewUrl = "";
-    }
+    clearPendingUpload("cat-media");
     const prev = document.getElementById("cat-media-preview");
     const clearBtn = document.getElementById("cat-media-clear");
     if (!file) {
@@ -676,9 +1412,12 @@ function bindEvents() {
       clearBtn.hidden = true;
       return;
     }
-    catPreviewUrl = URL.createObjectURL(file);
-    const type = file.type.startsWith("video/") ? "video" : "image";
-    renderMediaPreview(prev, catPreviewUrl, type, type === "video");
+    if (!isSupportedMediaFile(file)) {
+      notify("Please choose an image or video file.");
+      clearCategoryPreview();
+      return;
+    }
+    updatePendingAspectCrop("cat-media", prev, "cat-media-aspect", "cat-media-fit");
     prev.hidden = false;
     clearBtn.hidden = false;
   });
@@ -692,9 +1431,15 @@ function bindEvents() {
 
     const c1 = document.getElementById("cat-c1").value;
     const c2 = document.getElementById("cat-c2").value;
-    const file = document.getElementById("cat-media").files?.[0] || null;
+    const file = getPendingUpload("cat-media");
 
-    await createCategory({ title, colors: [c1, c2], file });
+    await createCategory({
+      title,
+      colors: [c1, c2],
+      file,
+      aspectRatio: selectedAspectRatio("cat-media-aspect"),
+      objectFit: document.getElementById("cat-media-fit").value,
+    });
     e.target.reset();
     document.getElementById("cat-c1").value = "#f3e3b3";
     document.getElementById("cat-c2").value = "#7a1c24";
@@ -704,19 +1449,52 @@ function bindEvents() {
   });
 
   // Category detail: cover upload / clear
-  document.getElementById("cat-det-cover-input").addEventListener("change", async (e) => {
+  document.getElementById("cat-det-cover-input").addEventListener("change", (e) => {
     const file = e.target.files?.[0];
+    const preview = document.getElementById("cat-det-cover-preview");
+    clearPendingUpload("cat-det-cover-input");
+    if (!file) return;
+    if (!isSupportedMediaFile(file)) {
+      notify("Please choose an image or video file.");
+      clearCategoryCoverPreview();
+      return;
+    }
+    document.getElementById("cat-det-cover-current").hidden = true;
+    updatePendingAspectCrop(
+      "cat-det-cover-input",
+      preview,
+      "cat-det-cover-aspect",
+      "cat-det-cover-fit"
+    );
+    preview.hidden = false;
+    document.getElementById("cat-det-cover-save").hidden = false;
+    document.getElementById("cat-det-cover-cancel").hidden = false;
+  });
+
+  document.getElementById("cat-det-cover-save").addEventListener("click", async () => {
+    const file = getPendingUpload("cat-det-cover-input");
     const cat = getCategoryById(activeCategoryId);
     if (!file || !cat) return;
-    await updateCategoryCover(cat.id, { file });
-    e.target.value = "";
-    renderAll();
-    notify(`Updated cover for "${cat.title}".`);
+    try {
+      await updateCategoryCover(cat.id, {
+        file,
+        aspectRatio: selectedAspectRatio("cat-det-cover-aspect"),
+        objectFit: document.getElementById("cat-det-cover-fit").value,
+      });
+      clearCategoryCoverPreview();
+      renderAll();
+      notify(`Updated cover for "${cat.title}".`);
+    } catch (error) {
+      notify(`Could not upload category cover: ${error.message}`);
+    }
   });
+
+  document.getElementById("cat-det-cover-cancel").addEventListener("click", clearCategoryCoverPreview);
 
   document.getElementById("cat-det-cover-clear").addEventListener("click", async () => {
     const cat = getCategoryById(activeCategoryId);
     if (!cat) return;
+    clearCategoryCoverPreview();
     await updateCategoryCover(cat.id, { clearCover: true });
     renderAll();
     notify("Cover media cleared.");
@@ -733,10 +1511,7 @@ function bindEvents() {
 
   document.getElementById("item-media").addEventListener("change", (e) => {
     const file = e.target.files?.[0];
-    if (itemPreviewUrl) {
-      URL.revokeObjectURL(itemPreviewUrl);
-      itemPreviewUrl = "";
-    }
+    clearPendingUpload("item-media");
     const wrap = document.getElementById("item-preview-wrap");
     const prev = document.getElementById("item-preview");
     if (!file) {
@@ -744,9 +1519,13 @@ function bindEvents() {
       prev.innerHTML = "";
       return;
     }
-    itemPreviewUrl = URL.createObjectURL(file);
-    const type = file.type.startsWith("video/") ? "video" : "image";
-    renderMediaPreview(prev, itemPreviewUrl, type, type === "video");
+    if (!isSupportedMediaFile(file)) {
+      notify("Please choose an image or video file.");
+      e.target.value = "";
+      wrap.hidden = true;
+      return;
+    }
+    updatePendingAspectCrop("item-media", prev, "item-aspect", "item-fit");
     wrap.hidden = false;
   });
 
@@ -755,10 +1534,15 @@ function bindEvents() {
     const cat = getCategoryById(activeCategoryId);
     if (!cat) return;
     const name = document.getElementById("item-name").value.trim();
-    const file = document.getElementById("item-media").files?.[0];
+    const file = getPendingUpload("item-media");
     if (!name || !file) return;
 
-    await addCategoryItem(cat.id, { name, file });
+    await addCategoryItem(cat.id, {
+      name,
+      file,
+      aspectRatio: selectedAspectRatio("item-aspect"),
+      objectFit: document.getElementById("item-fit").value,
+    });
     hideAddItemForm();
     renderAll();
     notify(`Saved "${name}" to ${cat.title}.`);
@@ -785,11 +1569,13 @@ function bindEvents() {
   // Settings
   document.getElementById("set-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const designTheme = getDesignThemeFormValues();
+    if (!designTheme) return;
     const waDigits = document.getElementById("set-wa").value.replace(/\D/g, "");
     await saveSettings({
+      ...designTheme,
       brandName: document.getElementById("set-brand-name").value.trim() || "Shubh Mangalam",
       brandTag: document.getElementById("set-brand-tag").value.trim(),
-      adminName: document.getElementById("set-admin-name").value.trim() || "Admin",
       whatsapp: waDigits || getSettings().whatsapp,
       instagram: document.getElementById("set-ig").value.trim(),
       phone1: document.getElementById("set-p1").value.trim(),
@@ -803,6 +1589,57 @@ function bindEvents() {
     });
     renderAll();
     notify("Settings saved.");
+  });
+
+  document.getElementById("set-hero-video").addEventListener("change", (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    clearPendingUpload("set-hero-video");
+    if (!file) return;
+    if (!isSupportedMediaFile(file)) {
+      notify("Please choose an image or video file.");
+      clearHeroMediaPreview();
+      return;
+    }
+
+    const preview = document.getElementById("set-hero-video-pending-preview");
+    updatePendingAspectCrop(
+      "set-hero-video",
+      preview,
+      "set-hero-aspect",
+      "set-hero-fit"
+    );
+    preview.hidden = false;
+    document.getElementById("set-hero-video-save").hidden = false;
+    document.getElementById("set-hero-video-cancel").hidden = false;
+  });
+
+  document.getElementById("set-hero-video-save").addEventListener("click", async () => {
+    const file = getPendingUpload("set-hero-video");
+    if (!file) return;
+    try {
+      await uploadHeroMedia(file, {
+        aspectRatio: selectedAspectRatio("set-hero-aspect"),
+        objectFit: document.getElementById("set-hero-fit").value,
+      });
+      clearHeroMediaPreview();
+      renderAll();
+      notify("Homepage background saved.");
+    } catch (error) {
+      notify(`Could not upload homepage background: ${error.message}`);
+    }
+  });
+
+  document.getElementById("set-hero-video-cancel").addEventListener("click", clearHeroMediaPreview);
+
+  document.getElementById("set-hero-video-clear").addEventListener("click", async () => {
+    try {
+      await clearHeroMedia();
+      renderAll();
+      notify("Homepage background media removed.");
+    } catch (error) {
+      notify(`Could not remove hero video: ${error.message}`);
+    }
   });
 
   document.getElementById("bk-export").addEventListener("click", () => {
@@ -856,9 +1693,12 @@ function bindEvents() {
 }
 
 async function boot() {
-  await hydrateStore();
-  bindEvents();
-  renderAll();
+  await initializeAdminAuth(async (profile) => {
+    adminProfile = profile;
+    await hydrateAdminStore();
+    bindEvents();
+    renderAll();
+  });
 }
 
 boot();

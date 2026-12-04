@@ -10,15 +10,103 @@ export function initGallery() {
   const galEl = document.getElementById("gal");
   const gal2El = document.getElementById("gal2");
   const albumEl = document.getElementById("album");
+  const albumBackgroundEl = document.getElementById("album-background");
+  const celebrationLayerEl = document.getElementById("album-celebration");
   const gpageEl = document.getElementById("gpage");
   const albumTitleEl = document.getElementById("at");
   const masonEl = document.getElementById("mason");
+
+  const celebrationThemes = [
+    { match: /premium/, name: "premium", colors: ["#e6c35c", "#b8861b", "#fff1c1"] },
+    { match: /gold/, name: "gold", colors: ["#f3d16b", "#b8861b", "#fff1c1"] },
+    { match: /silver/, name: "silver", colors: ["#f4f7fb", "#a9b5c5", "#dce7f3"] },
+    { match: /muhurtham/, name: "muhurtham", colors: ["#d8475b", "#f2a34a", "#ffe29a"] },
+    { match: /maalai|garland/, name: "maalai", colors: ["#b72e55", "#668b42", "#f3c7d0"] },
+    { match: /reception/, name: "reception", colors: ["#f5c2a8", "#d99a6c", "#fff0d9"] },
+    { match: /haldi|mehendi/, name: "haldi", colors: ["#ffc928", "#ef7c24", "#fff19a"] },
+    { match: /outdoor/, name: "outdoor", colors: ["#6d9d4e", "#b8cf77", "#e7f0c2"] },
+    { match: /balloon|birthday/, name: "balloon", colors: ["#ee6683", "#5a9ee6", "#f5c84f"] },
+  ];
 
   const lb = document.getElementById("lb");
   const lbPic = document.getElementById("lbpic");
   const lbCap = document.getElementById("lbcap");
   let lbItems = [];
   let lbIndex = 0;
+  let albumBackgroundRequest = 0;
+  let celebrationTimer = null;
+
+  function clearAlbumBackground() {
+    albumBackgroundRequest += 1;
+    albumBackgroundEl.innerHTML = "";
+    albumEl.classList.remove("has-background");
+  }
+
+  function clearAlbumCelebration() {
+    window.clearTimeout(celebrationTimer);
+    celebrationTimer = null;
+    celebrationLayerEl.replaceChildren();
+    albumEl.classList.remove("celebrating");
+    albumEl.removeAttribute("data-celebration");
+  }
+
+  function celebrateAlbumOpen(cat) {
+    clearAlbumCelebration();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const categoryName = `${cat.id || ""} ${cat.title || ""}`.toLowerCase();
+    const theme = celebrationThemes.find((candidate) => candidate.match.test(categoryName))
+      || { name: "default", colors: ["#e6c35c", "#c84f63", "#fff1c1"] };
+    albumEl.dataset.celebration = theme.name;
+
+    for (let i = 0; i < 22; i += 1) {
+      const particle = document.createElement("span");
+      particle.className = "album-celebration-particle";
+      particle.style.setProperty("--particle-x", `${Math.random() * 100}%`);
+      particle.style.setProperty("--particle-y", `${8 + Math.random() * 68}%`);
+      particle.style.setProperty("--particle-drift", `${Math.round(Math.random() * 160 - 80)}px`);
+      particle.style.setProperty("--particle-spin", `${Math.round(Math.random() * 640 - 320)}deg`);
+      particle.style.setProperty("--particle-delay", `${Math.round(Math.random() * 240)}ms`);
+      particle.style.setProperty("--particle-duration", `${1400 + Math.round(Math.random() * 700)}ms`);
+      particle.style.setProperty("--particle-color", theme.colors[i % theme.colors.length]);
+      if (theme.name === "balloon") particle.style.setProperty("--particle-y", "108%");
+      celebrationLayerEl.appendChild(particle);
+    }
+
+    albumEl.classList.add("celebrating");
+    celebrationTimer = setTimeout(clearAlbumCelebration, 2300);
+  }
+
+  function setAlbumBackground(cat) {
+    const request = ++albumBackgroundRequest;
+    albumBackgroundEl.innerHTML = "";
+    albumEl.classList.remove("has-background");
+
+    const renderBackground = (media) => {
+      if (request !== albumBackgroundRequest || !media?.url) return;
+      const isVideo = media.mediaType === "video";
+      const element = document.createElement(isVideo ? "video" : "img");
+      element.className = "album-background-media";
+      element.style.objectFit = cat.coverObjectFit === "contain" ? "contain" : "cover";
+      if (isVideo) {
+        element.muted = true;
+        element.loop = true;
+        element.autoplay = true;
+        element.playsInline = true;
+      } else {
+        element.alt = "";
+      }
+      element.src = media.url;
+      albumBackgroundEl.appendChild(element);
+      albumEl.classList.add("has-background");
+    };
+
+    if (cat.coverMediaUrl) {
+      renderBackground({ url: cat.coverMediaUrl, mediaType: cat.coverMediaType });
+    } else if (cat.coverMediaId) {
+      getMediaRecord(cat.coverMediaId).then(renderBackground);
+    }
+  }
 
   function renderLightboxItem() {
     const el = lbItems[lbIndex];
@@ -70,24 +158,42 @@ export function initGallery() {
     lbPic.innerHTML = "";
   }
 
-  function renderMediaInto(el, url, mediaType, fitMode = "cover") {
+  function renderMediaInto(el, url, mediaType, fitMode = "cover", mediaRef = {}) {
     el.innerHTML = "";
     el.dataset.mediaUrl = url;
     el.dataset.mediaType = mediaType;
+    const aspectRatio = mediaRef.aspectRatio || "";
+    const applySizing = (media) => {
+      media.style.objectFit = mediaRef.objectFit === "contain" ? "contain" : fitMode;
+      if (aspectRatio === "auto") {
+        const width = mediaType === "video" ? media.videoWidth : media.naturalWidth;
+        const height = mediaType === "video" ? media.videoHeight : media.naturalHeight;
+        if (width && height) {
+          el.style.height = "auto";
+          el.style.aspectRatio = `${width} / ${height}`;
+        }
+      } else if (["16:9", "4:3", "3:2", "1:1", "9:16"].includes(aspectRatio)) {
+        el.style.height = "auto";
+        el.style.aspectRatio = aspectRatio.replace(":", " / ");
+      }
+    };
+
     if (mediaType === "video") {
       const vid = document.createElement("video");
-      vid.src = url;
       vid.muted = true;
       vid.loop = true;
       vid.autoplay = true;
       vid.playsInline = true;
-      vid.style.objectFit = fitMode;
+      if (aspectRatio === "auto") vid.addEventListener("loadedmetadata", () => applySizing(vid), { once: true });
+      applySizing(vid);
+      vid.src = url;
       el.appendChild(vid);
     } else {
       const img = document.createElement("img");
-      img.src = url;
       img.alt = el.title || "Decoration";
-      img.style.objectFit = fitMode;
+      if (aspectRatio === "auto") img.addEventListener("load", () => applySizing(img), { once: true });
+      applySizing(img);
+      img.src = url;
       el.appendChild(img);
     }
   }
@@ -95,12 +201,12 @@ export function initGallery() {
   function attachMediaToElement(el, mediaRef) {
     if (!mediaRef) return;
     if (mediaRef.url) {
-      renderMediaInto(el, mediaRef.url, mediaRef.mediaType || "image");
+      renderMediaInto(el, mediaRef.url, mediaRef.mediaType || "image", "cover", mediaRef);
       return;
     }
     if (mediaRef.id) {
       getMediaRecord(mediaRef.id).then((rec) => {
-        if (rec) renderMediaInto(el, rec.url, rec.mediaType);
+        if (rec) renderMediaInto(el, rec.url, rec.mediaType, "cover", mediaRef);
       });
     }
   }
@@ -139,7 +245,13 @@ export function initGallery() {
       (cat.items || []).map((item) => ({
         title: `${cat.title} – ${item.name}`,
         colors: cat.colors,
-        mediaRef: { url: item.mediaUrl, id: item.mediaId, mediaType: item.mediaType },
+        mediaRef: {
+          url: item.mediaUrl,
+          id: item.mediaId,
+          mediaType: item.mediaType,
+          aspectRatio: item.aspectRatio,
+          objectFit: item.objectFit,
+        },
       }))
     );
 
@@ -153,6 +265,8 @@ export function initGallery() {
           url: cat.coverMediaUrl,
           id: cat.coverMediaId,
           mediaType: cat.coverMediaType,
+          aspectRatio: cat.coverAspectRatio,
+          objectFit: cat.coverObjectFit,
         });
       }
     }
@@ -160,6 +274,7 @@ export function initGallery() {
 
   function openAlbum(cat) {
     albumTitleEl.textContent = cat.title;
+    setAlbumBackground(cat);
     masonEl.innerHTML = "";
     const uploaded = cat.items || [];
     if (uploaded.length) {
@@ -168,6 +283,8 @@ export function initGallery() {
           url: item.mediaUrl,
           id: item.mediaId,
           mediaType: item.mediaType,
+          aspectRatio: item.aspectRatio,
+          objectFit: item.objectFit,
         });
       });
     } else {
@@ -178,6 +295,7 @@ export function initGallery() {
     }
     albumEl.classList.add("open");
     albumEl.scrollTop = 0;
+    celebrateAlbumOpen(cat);
     try {
       location.hash = "albums";
     } catch {
@@ -186,6 +304,7 @@ export function initGallery() {
   }
 
   function closeAlbum() {
+    clearAlbumCelebration();
     if (location.hash === "#albums" && history.length > 1) {
       history.back();
     } else {
@@ -194,7 +313,9 @@ export function initGallery() {
   }
 
   function goHome() {
+    clearAlbumCelebration();
     albumEl.classList.remove("open");
+    clearAlbumBackground();
     gpageEl.classList.remove("open");
     try {
       history.replaceState(null, "", location.pathname);
@@ -207,7 +328,9 @@ export function initGallery() {
   function route() {
     const h = location.hash;
     if (h !== "#albums") {
+      clearAlbumCelebration();
       albumEl.classList.remove("open");
+      clearAlbumBackground();
     }
     if (h === "#gallery") {
       if (!gpageEl.classList.contains("open")) {
@@ -235,6 +358,8 @@ export function initGallery() {
         url: cat.coverMediaUrl,
         id: cat.coverMediaId,
         mediaType: cat.coverMediaType,
+        aspectRatio: cat.coverAspectRatio,
+        objectFit: cat.coverObjectFit,
       });
     }
     const lbl = document.createElement("div");

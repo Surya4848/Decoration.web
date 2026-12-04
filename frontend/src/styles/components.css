@@ -5,7 +5,7 @@
   border: 0;
   padding: 12px 26px;
   border-radius: 30px;
-  font: 500 1rem Poppins, sans-serif;
+  font: 500 1rem var(--font-body);
   text-decoration: none;
   cursor: pointer;
   box-shadow: var(--shadow);
@@ -66,7 +66,7 @@
 .card .lbl {
   background: linear-gradient(180deg, #e2bd4d, #c89b2b);
   color: #2b1810;
-  font: 700 1.05rem "Playfair Display", Georgia, serif;
+  font: 700 1.05rem var(--font-heading);
   padding: 12px;
 }
 
@@ -375,7 +375,7 @@ textarea.bad {
   right: 78px;
   text-align: center;
   color: #fff;
-  font: 500 clamp(0.92rem, 2.2vw, 1.15rem) "Playfair Display", Georgia, serif;
+  font: 500 clamp(0.92rem, 2.2vw, 1.15rem) var(--font-heading);
 }
 
 .rvw {
@@ -419,7 +419,7 @@ textarea.bad {
 }
 
 .rcard b {
-  font: 700 1.05rem "Playfair Display", Georgia, serif;
+  font: 700 1.05rem var(--font-heading);
   color: var(--gold);
 }
 

@@ -1,6 +1,8 @@
 :root {
   --bg: #fff8f3;
   --card: #fff;
+  --font-body: Poppins, system-ui, sans-serif;
+  --font-heading: "Playfair Display", Georgia, serif;
   --ink: #2b1810;
   --muted: #6d5247;
   --accent: #7a1c24;
@@ -58,7 +60,7 @@ html {
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family: Poppins, system-ui, sans-serif;
+  font-family: var(--font-body);
   line-height: 1.6;
   overflow-x: hidden;
 }
@@ -76,7 +78,7 @@ h1,
 h2,
 h3,
 .logo {
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: var(--font-heading);
 }
 
 .gold {

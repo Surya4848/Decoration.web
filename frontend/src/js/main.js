@@ -1,11 +1,19 @@
 import { initContactForm } from "./contact.js";
 import { initGallery } from "./gallery.js";
+import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";
 import { getSettings, hydrateStore } from "./store.js";
+import { applyDesignTheme } from "./theme.js";
 import { initWidgets } from "./widget.js";
 
-function applySettings() {
+function aspectRatioCss(value) {
+  const allowed = new Set(["16:9", "4:3", "3:2", "1:1", "9:16"]);
+  return allowed.has(value) ? value.replace(":", " / ") : "";
+}
+
+async function applySettings() {
   const s = getSettings();
+  applyDesignTheme(s);
   const brand = s.brandName || "Shubh Mangalam";
   const tag = s.brandTag ?? "Decor";
   const fullBrand = tag ? `${brand} ${tag}` : brand;
@@ -58,6 +66,52 @@ function applySettings() {
   if (heroSub) heroSub.textContent = s.heroSubtitle;
   if (heroCta) heroCta.textContent = s.heroCta;
 
+  const hero = document.querySelector(".hero");
+  if (hero) {
+    let mediaUrl = s.heroVideoUrl;
+    let mediaType = s.heroVideoType || "video";
+    if (!mediaUrl && s.heroVideoId) {
+      const media = await getMediaRecord(s.heroVideoId);
+      mediaUrl = media?.url || "";
+      mediaType = media?.mediaType || mediaType;
+    }
+    if (mediaUrl) {
+      const isVideo = mediaType === "video";
+      const media = document.createElement(isVideo ? "video" : "img");
+      media.className = "hero-media";
+      media.src = mediaUrl;
+      media.style.objectFit = s.heroObjectFit === "contain" ? "contain" : "cover";
+      media.setAttribute("aria-hidden", "true");
+      if (isVideo) {
+        media.autoplay = true;
+        media.muted = true;
+        media.loop = true;
+        media.playsInline = true;
+        media.preload = "metadata";
+      } else {
+        media.alt = "";
+      }
+
+      const applyNaturalRatio = () => {
+        const width = isVideo ? media.videoWidth : media.naturalWidth;
+        const height = isVideo ? media.videoHeight : media.naturalHeight;
+        if (width && height && !aspectRatioCss(s.heroAspectRatio)) {
+          hero.style.aspectRatio = `${width} / ${height}`;
+        }
+      };
+      media.addEventListener(isVideo ? "loadedmetadata" : "load", applyNaturalRatio, { once: true });
+      media.addEventListener("error", () => {
+        hero.classList.remove("has-media");
+        hero.style.removeProperty("aspect-ratio");
+        media.remove();
+      }, { once: true });
+      const selectedRatio = aspectRatioCss(s.heroAspectRatio);
+      if (selectedRatio) hero.style.aspectRatio = selectedRatio;
+      hero.classList.add("has-media");
+      hero.insertBefore(media, hero.firstChild);
+    }
+  }
+
   const statBold = document.querySelectorAll(".stats b");
   if (statBold[0]) statBold[0].textContent = s.statYears;
   if (statBold[1]) statBold[1].textContent = s.statEvents;
@@ -93,7 +147,7 @@ function hideSplash() {
 
 async function boot() {
   await hydrateStore();
-  applySettings();
+  await applySettings();
   initWidgets();
   initGallery();
   initReviews();
