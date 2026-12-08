@@ -1,5 +1,6 @@
 import { getMediaRecord } from "./mediaDb.js";
-import { getCategories } from "./store.js";
+import { getCategories, getSettings } from "./store.js";
+import { openWhatsApp } from "./utils.js";
 
 /**
  * Initialize service cards, masonry galleries, album/gallery overlays, and lightbox.
@@ -7,12 +8,15 @@ import { getCategories } from "./store.js";
 export function initGallery() {
   const categories = getCategories();
   const cardsEl = document.getElementById("cards");
+  const allCardsEl = document.getElementById("cards-all");
+  const moreDecorationsEl = document.getElementById("services-more");
   const galEl = document.getElementById("gal");
   const gal2El = document.getElementById("gal2");
   const albumEl = document.getElementById("album");
   const albumBackgroundEl = document.getElementById("album-background");
   const celebrationLayerEl = document.getElementById("album-celebration");
   const gpageEl = document.getElementById("gpage");
+  const dpageEl = document.getElementById("dpage");
   const albumTitleEl = document.getElementById("at");
   const masonEl = document.getElementById("mason");
 
@@ -278,20 +282,74 @@ export function initGallery() {
     masonEl.innerHTML = "";
     const uploaded = cat.items || [];
     if (uploaded.length) {
-      uploaded.forEach((item, i) => {
-        makeTile(masonEl, i, item.name, cat.colors, 30, 180, 37, undefined, {
+      uploaded.forEach((item) => {
+        const card = document.createElement("article");
+        card.className = "album-product-card";
+
+        const imageArea = document.createElement("div");
+        imageArea.className = "album-product-image";
+        const mediaFrame = document.createElement("div");
+        mediaFrame.className = "album-product-photo";
+        mediaFrame.title = item.name;
+        attachMediaToElement(mediaFrame, {
           url: item.mediaUrl,
           id: item.mediaId,
           mediaType: item.mediaType,
           aspectRatio: item.aspectRatio,
           objectFit: item.objectFit,
         });
+        const categoryLabel = document.createElement("span");
+        categoryLabel.className = "album-product-category";
+        categoryLabel.textContent = cat.title;
+        imageArea.append(mediaFrame, categoryLabel);
+
+        const details = document.createElement("div");
+        details.className = "album-product-details";
+        const title = document.createElement("h3");
+        title.textContent = item.name;
+
+        const actions = document.createElement("div");
+        actions.className = "album-product-actions";
+        const bookButton = document.createElement("button");
+        bookButton.type = "button";
+        bookButton.className = "album-book-now";
+        bookButton.textContent = "Book Now";
+        bookButton.addEventListener("click", () => {
+          openWhatsApp(
+            getSettings().whatsapp,
+            `Hello! I'm interested in ${item.name} from ${cat.title}. Please share more details.`
+          );
+        });
+
+        const shareButton = document.createElement("button");
+        shareButton.type = "button";
+        shareButton.className = "album-share";
+        shareButton.textContent = "↗";
+        shareButton.setAttribute("aria-label", "Share");
+        shareButton.title = "Share";
+        shareButton.addEventListener("click", async () => {
+          const text = `${item.name} - ${cat.title}`;
+          if (window.navigator.share) {
+            try {
+              await window.navigator.share({ title: item.name, text });
+            } catch (error) {
+              if (error.name !== "AbortError") window.alert("Could not share this decoration.");
+            }
+          } else {
+            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+          }
+        });
+
+        actions.append(bookButton, shareButton);
+        details.append(title, actions);
+        card.append(imageArea, details);
+        masonEl.appendChild(card);
       });
     } else {
-      for (let i = 0; i < 12; i += 1) {
-        const opacity = 0.55 + (i % 4) * 0.15;
-        makeTile(masonEl, i, cat.title, cat.colors, 30, 110, 37, opacity);
-      }
+      const empty = document.createElement("p");
+      empty.className = "album-empty";
+      empty.textContent = `No pictures have been uploaded to ${cat.title} yet.`;
+      masonEl.appendChild(empty);
     }
     albumEl.classList.add("open");
     albumEl.scrollTop = 0;
@@ -317,6 +375,7 @@ export function initGallery() {
     albumEl.classList.remove("open");
     clearAlbumBackground();
     gpageEl.classList.remove("open");
+    dpageEl.classList.remove("open");
     try {
       history.replaceState(null, "", location.pathname);
     } catch {
@@ -337,13 +396,20 @@ export function initGallery() {
         gpageEl.classList.add("open");
         gpageEl.scrollTop = 0;
       }
+      dpageEl.classList.remove("open");
+    } else if (h === "#decorations") {
+      if (!dpageEl.classList.contains("open")) {
+        dpageEl.classList.add("open");
+        dpageEl.scrollTop = 0;
+      }
+      gpageEl.classList.remove("open");
     } else if (h !== "#albums") {
       gpageEl.classList.remove("open");
+      dpageEl.classList.remove("open");
     }
   }
 
-  // Render category cards
-  categories.forEach((cat) => {
+  function makeCategoryCard(cat) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "card";
@@ -367,8 +433,14 @@ export function initGallery() {
     lbl.textContent = cat.title;
     btn.append(pic, lbl);
     btn.addEventListener("click", () => openAlbum(cat));
-    cardsEl.appendChild(btn);
+    return btn;
+  }
+
+  categories.forEach((cat) => {
+    cardsEl.appendChild(makeCategoryCard(cat));
+    allCardsEl.appendChild(makeCategoryCard(cat));
   });
+  moreDecorationsEl.hidden = categories.length <= 5;
 
   fillGallery(galEl, 4);
   fillGallery(gal2El, 24);
@@ -388,6 +460,7 @@ export function initGallery() {
 
   document.getElementById("home").addEventListener("click", goHome);
   document.getElementById("home2").addEventListener("click", goHome);
+  document.getElementById("home-decorations").addEventListener("click", goHome);
   document.querySelectorAll(".back").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (albumEl.classList.contains("open")) {
@@ -422,6 +495,8 @@ export function initGallery() {
       if (albumEl.classList.contains("open")) {
         closeAlbum();
       } else if (gpageEl.classList.contains("open")) {
+        goHome();
+      } else if (dpageEl.classList.contains("open")) {
         goHome();
       }
     }

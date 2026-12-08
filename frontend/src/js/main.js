@@ -34,7 +34,7 @@ async function applySettings() {
     }
   }
 
-  document.querySelectorAll("#gpage header .logo, #album header .logo").forEach((el) => {
+  document.querySelectorAll("#gpage header .logo, #dpage header .logo, #album header .logo").forEach((el) => {
     el.textContent = brand;
   });
 
@@ -276,7 +276,7 @@ function initHeaderScroll() {
     window.addEventListener("scroll", sync, { passive: true });
   }
 
-  for (const id of ["gpage", "album"]) {
+  for (const id of ["gpage", "dpage", "album"]) {
     const page = document.getElementById(id);
     const stickyHeader = page?.querySelector(".stk");
     if (!page || !stickyHeader) continue;
@@ -291,14 +291,15 @@ function initHeaderScroll() {
 
 function initHeroToDecorationsSnap() {
   const services = document.getElementById("services");
-  if (!services) return;
+  const hero = document.querySelector(".hero");
+  if (!services || !hero || hero.nextElementSibling !== services) return;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
   let isSnapping = false;
   let touchStartY = null;
 
   function hasOverlayOpen() {
-    return Boolean(document.querySelector("#lb.open, #rv.open, #album.open, #gpage.open, #menu.open"));
+    return Boolean(document.querySelector("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open, #menu.open"));
   }
 
   function canSnapFromHero() {

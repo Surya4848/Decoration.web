@@ -37,12 +37,17 @@ body > header > .logo {
   padding: 5px 14px;
 }
 
+body > header > .logo.gold {
+  color: var(--gold2);
+  -webkit-text-fill-color: var(--gold2);
+}
+
 body > header > nav.icons {
   padding: 2px 6px;
 }
 
 #gpage .stk.scrolled,
-#album .stk.scrolled {
+#dpage .stk.scrolled {
   background: rgba(10, 8, 5, 0.92);
   backdrop-filter: blur(10px);
   border-bottom-color: var(--line);
@@ -50,7 +55,7 @@ body > header > nav.icons {
 }
 
 #gpage .stk.scrolled .backrow,
-#album .stk.scrolled .backrow {
+#dpage .stk.scrolled .backrow {
   background: transparent;
   backdrop-filter: none;
   border-color: transparent;
@@ -61,21 +66,15 @@ body > header.scrolled nav.icons a,
 body > header.scrolled nav.icons button,
 #gpage .stk.scrolled .logo,
 #gpage .stk.scrolled .back,
-#album .stk.scrolled .logo,
-#album .stk.scrolled .back {
+#dpage .stk.scrolled .logo,
+#dpage .stk.scrolled .back {
   color: #fff;
 }
 
 body > header.scrolled .logo.gold,
 #gpage .stk.scrolled .logo.gold,
-#album .stk.scrolled .logo.gold {
+#dpage .stk.scrolled .logo.gold {
   color: var(--gold2);
-}
-
-body.intro-pending > header {
-  opacity: 0;
-  transform: translateY(-100%);
-  pointer-events: none;
 }
 
 body.intro-revealed > header {
@@ -100,13 +99,23 @@ header > .logo {
 }
 
 #album header .logo,
-#gpage header .logo {
+#gpage header .logo,
+#dpage header .logo {
   order: 0;
   text-align: left;
 }
 
+#album header .logo.gold {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.72);
+  color: var(--gold2);
+  -webkit-text-fill-color: var(--gold2);
+}
+
 #album header .btn,
-#gpage header .btn {
+#gpage header .btn,
+#dpage header .btn {
   order: 1;
 }
 
@@ -136,7 +145,8 @@ header > .logo {
 }
 
 #album header,
-#gpage header {
+#gpage header,
+#dpage header {
   position: sticky;
   row-gap: 4px;
   padding-bottom: 8px;
@@ -745,13 +755,16 @@ footer a {
   background: var(--bg);
 }
 
-#album.has-background .stk,
-#album.has-background header,
-#album.has-background .backrow {
+#album .stk,
+#album .stk header,
+#album .stk .backrow {
   background: transparent;
+  backdrop-filter: none;
 }
 
-#album.has-background header {
+#album .stk.scrolled,
+#album .stk header {
+  border-bottom-color: transparent;
   box-shadow: none;
 }
 
@@ -762,7 +775,7 @@ footer a {
 
 #album.has-background h2,
 #album.has-background .bar,
-#album.has-background .mason {
+#album.has-background .album-products {
   position: relative;
   z-index: 1;
 }
@@ -790,14 +803,30 @@ footer a {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-#gpage.open {
+#dpage {
+  display: block;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(60px) scale(0.98);
+  transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1), visibility 0s linear 0.55s;
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: var(--bg);
+  overflow-y: auto;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+#gpage.open,
+#dpage.open {
   visibility: visible;
   opacity: 1;
   transform: none;
   transition-delay: 0s;
 }
 
-#gpage.open .mason div {
+#gpage.open .mason div,
+#dpage.open .card {
   animation: tileIn 0.6s ease both;
 }
 

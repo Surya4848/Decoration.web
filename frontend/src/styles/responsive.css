@@ -1,3 +1,67 @@
+@media (max-width: 767px) {
+  .album-products {
+    gap: 12px;
+    padding: 12px 12px 32px;
+  }
+
+  .album-product-photo {
+    min-height: 0;
+  }
+
+  .album-product-details {
+    padding: 10px;
+  }
+
+  .album-product-details h3 {
+    font-size: 0.95rem;
+    margin-bottom: 10px;
+  }
+
+  .album-product-actions {
+    gap: 6px;
+  }
+
+  .album-book-now,
+  .album-share {
+    min-height: 36px;
+    font-size: 0.8rem;
+  }
+
+  .album-book-now {
+    padding: 0 6px;
+  }
+
+  #cards > .card:nth-child(n + 6) {
+    display: none;
+  }
+
+  .services-more:not([hidden]) {
+    display: block;
+  }
+
+  .hero {
+    min-height: 100svh;
+    min-height: 100dvh;
+    padding: calc(76px + env(safe-area-inset-top, 0px)) 20px 36px;
+  }
+
+  .hero.has-media {
+    min-height: 100svh;
+    min-height: 100dvh;
+    height: 100svh;
+    height: 100dvh;
+    padding: calc(76px + env(safe-area-inset-top, 0px)) 20px 36px;
+  }
+
+  .hero.has-media .hero-media {
+    object-position: center 40%;
+  }
+
+  .hero .in {
+    margin-top: 48px;
+  }
+}
+
 @media (min-width: 600px) {
   .mason {
     columns: 3;
