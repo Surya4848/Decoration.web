@@ -515,15 +515,61 @@ function initSmoothScroll() {
   return lenis;
 }
 
+function initScrollReveals() {
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  if (reducedMotion || !("IntersectionObserver" in window)) return;
+
+  const sections = document.querySelectorAll(
+    "#services, #gallery-preview, #owner-profile, #about, #contact, footer"
+  );
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-revealed");
+        observer.unobserve(entry.target);
+      });
+    },
+    { threshold: 0.12, rootMargin: "0px 0px -32px 0px" }
+  );
+
+  sections.forEach((section) => {
+    section.classList.add("scroll-reveal");
+    observer.observe(section);
+  });
+}
+
+function initHeroParallax(heroMediaInfo) {
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const supportsHover = window.matchMedia?.("(hover: hover)")?.matches;
+  if (!heroMediaInfo || reducedMotion || !supportsHover) return;
+
+  const { hero } = heroMediaInfo;
+  hero.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    const bounds = hero.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    hero.style.setProperty("--hero-shift-x", `${x * -10}px`);
+    hero.style.setProperty("--hero-shift-y", `${y * -10}px`);
+  }, { passive: true });
+  hero.addEventListener("pointerleave", () => {
+    hero.style.setProperty("--hero-shift-x", "0px");
+    hero.style.setProperty("--hero-shift-y", "0px");
+  }, { passive: true });
+}
+
 async function boot() {
   document.body.classList.add("intro-pending");
   await hydrateStore();
   const heroMediaInfo = await applySettings();
+  initHeroParallax(heroMediaInfo);
   initHeaderScroll();
   const lenis = initSmoothScroll();
   initHeroToDecorationsSnap(lenis);
   initWidgets();
   initGallery();
+  initScrollReveals();
   initReviews();
   initContactForm();
   setupIntroSequence(heroMediaInfo);
