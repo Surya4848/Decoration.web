@@ -36,6 +36,14 @@
     transition: color 0.2s;
   }
 
+  body > header #menu {
+    background: rgba(10, 8, 5, 0.62);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(209, 164, 80, 0.28);
+    border-radius: 999px;
+    padding: 4px 16px;
+  }
+
   nav.icons {
     margin-left: 0;
   }
@@ -117,7 +125,7 @@
 
   .card.show:hover {
     transform: translateY(-4px);
-    box-shadow: 0 12px 28px rgba(122, 28, 36, 0.2);
+    box-shadow: 0 12px 28px rgba(46, 26, 5, 0.22);
   }
 
   .mason div:hover {

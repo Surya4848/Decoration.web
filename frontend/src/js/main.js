@@ -66,6 +66,7 @@ async function applySettings() {
   if (heroSub) heroSub.textContent = s.heroSubtitle;
   if (heroCta) heroCta.textContent = s.heroCta;
 
+  let heroMediaInfo = null;
   const hero = document.querySelector(".hero");
   if (hero) {
     let mediaUrl = s.heroVideoUrl;
@@ -80,35 +81,33 @@ async function applySettings() {
       const media = document.createElement(isVideo ? "video" : "img");
       media.className = "hero-media";
       media.src = mediaUrl;
-      media.style.objectFit = s.heroObjectFit === "contain" ? "contain" : "cover";
+      media.style.objectFit = isVideo || s.heroObjectFit !== "contain" ? "cover" : "contain";
       media.setAttribute("aria-hidden", "true");
       if (isVideo) {
         media.autoplay = true;
         media.muted = true;
-        media.loop = true;
+        media.defaultMuted = true;
         media.playsInline = true;
-        media.preload = "metadata";
+        media.setAttribute("muted", "");
+        media.setAttribute("playsinline", "");
+        media.preload = "auto";
       } else {
         media.alt = "";
+        const applyNaturalRatio = () => {
+          const width = media.naturalWidth;
+          const height = media.naturalHeight;
+          if (width && height && !aspectRatioCss(s.heroAspectRatio)) {
+            hero.style.aspectRatio = `${width} / ${height}`;
+          }
+        };
+        media.addEventListener("load", applyNaturalRatio, { once: true });
+        const selectedRatio = aspectRatioCss(s.heroAspectRatio);
+        if (selectedRatio) hero.style.aspectRatio = selectedRatio;
       }
 
-      const applyNaturalRatio = () => {
-        const width = isVideo ? media.videoWidth : media.naturalWidth;
-        const height = isVideo ? media.videoHeight : media.naturalHeight;
-        if (width && height && !aspectRatioCss(s.heroAspectRatio)) {
-          hero.style.aspectRatio = `${width} / ${height}`;
-        }
-      };
-      media.addEventListener(isVideo ? "loadedmetadata" : "load", applyNaturalRatio, { once: true });
-      media.addEventListener("error", () => {
-        hero.classList.remove("has-media");
-        hero.style.removeProperty("aspect-ratio");
-        media.remove();
-      }, { once: true });
-      const selectedRatio = aspectRatioCss(s.heroAspectRatio);
-      if (selectedRatio) hero.style.aspectRatio = selectedRatio;
       hero.classList.add("has-media");
       hero.insertBefore(media, hero.firstChild);
+      heroMediaInfo = { hero, media, isVideo };
     }
   }
 
@@ -137,22 +136,250 @@ async function applySettings() {
 
   const waFloat = document.querySelector('a[aria-label="WhatsApp"]');
   if (waFloat && s.whatsapp) waFloat.href = `https://wa.me/${s.whatsapp}`;
+
+  return heroMediaInfo;
 }
 
-function hideSplash() {
+let revealedAt = 0;
+
+function setupIntroSequence(heroMediaInfo) {
   const splash = document.getElementById("splash");
-  if (!splash) return;
-  setTimeout(() => splash.classList.add("hide"), 1600);
+  const body = document.body;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  let splashHidden = !splash;
+  let revealed = false;
+  let fallbackTimer = null;
+  let splashTimer = null;
+
+  const interactionEvents = ["touchstart", "pointerdown", "wheel", "scroll", "keydown"];
+
+  function removeInteractionListeners() {
+    interactionEvents.forEach((evt) => {
+      window.removeEventListener(evt, onUserInteract, { passive: true });
+    });
+  }
+
+  function revealSite() {
+    if (revealed) return;
+    revealed = true;
+    revealedAt = Date.now();
+    clearTimeout(fallbackTimer);
+    removeInteractionListeners();
+
+    if (splash && !splash.classList.contains("hide")) {
+      splash.classList.add("hide");
+      splashHidden = true;
+    }
+
+    body.classList.remove("intro-pending", "intro-live");
+    body.classList.add("intro-revealed");
+
+    if (heroMediaInfo?.isVideo) {
+      const vid = heroMediaInfo.media;
+      vid.loop = true;
+      if (vid.ended || vid.paused) {
+        vid.play().catch(() => {});
+      }
+    }
+  }
+
+  function onUserInteract() {
+    if (!splashHidden) {
+      hideSplashNow();
+      if (!heroMediaInfo) revealSite();
+      return;
+    }
+    revealSite();
+  }
+
+  function hideSplashNow() {
+    if (splashHidden) return;
+    splashHidden = true;
+    clearTimeout(splashTimer);
+    if (splash) splash.classList.add("hide");
+
+    if (!heroMediaInfo || reducedMotion) {
+      revealSite();
+      return;
+    }
+
+    if (heroMediaInfo.isVideo) {
+      const vid = heroMediaInfo.media;
+      vid.currentTime = 0;
+      vid.play().catch(() => {
+        revealSite();
+      });
+      const waitMs =
+        vid.duration && Number.isFinite(vid.duration) ? Math.ceil(vid.duration * 1000) + 600 : 20000;
+      fallbackTimer = setTimeout(revealSite, waitMs);
+    } else {
+      // Brief showcase of full-screen hero photo before revealing UI
+      fallbackTimer = setTimeout(revealSite, 1400);
+    }
+  }
+
+  if (heroMediaInfo) {
+    body.classList.add("intro-live");
+    const { hero, media, isVideo } = heroMediaInfo;
+
+    media.addEventListener(
+      "error",
+      () => {
+        hero.classList.remove("has-media");
+        hero.style.removeProperty("aspect-ratio");
+        media.remove();
+        heroMediaInfo = null;
+        revealSite();
+      },
+      { once: true }
+    );
+
+    if (isVideo) {
+      media.addEventListener("ended", revealSite, { once: true });
+      media.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (media.duration && Number.isFinite(media.duration) && !revealed && splashHidden) {
+            clearTimeout(fallbackTimer);
+            fallbackTimer = setTimeout(revealSite, Math.ceil(media.duration * 1000) + 600);
+          }
+        },
+        { once: true }
+      );
+    }
+  }
+
+  interactionEvents.forEach((evt) => {
+    window.addEventListener(evt, onUserInteract, { passive: true });
+  });
+
+  if (reducedMotion) {
+    hideSplashNow();
+    return;
+  }
+
+  if (splash) {
+    splashTimer = setTimeout(hideSplashNow, 1500);
+  } else {
+    hideSplashNow();
+  }
+}
+
+function initHeaderScroll() {
+  const header = document.querySelector("body > header");
+  if (header) {
+    const sync = () => {
+      header.classList.toggle("scrolled", window.scrollY > 40);
+    };
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+  }
+
+  for (const id of ["gpage", "album"]) {
+    const page = document.getElementById(id);
+    const stickyHeader = page?.querySelector(".stk");
+    if (!page || !stickyHeader) continue;
+
+    const sync = () => {
+      stickyHeader.classList.toggle("scrolled", page.scrollTop > 40);
+    };
+    sync();
+    page.addEventListener("scroll", sync, { passive: true });
+  }
+}
+
+function initHeroToDecorationsSnap() {
+  const services = document.getElementById("services");
+  if (!services) return;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  let isSnapping = false;
+  let touchStartY = null;
+
+  function hasOverlayOpen() {
+    return Boolean(document.querySelector("#lb.open, #rv.open, #album.open, #gpage.open, #menu.open"));
+  }
+
+  function canSnapFromHero() {
+    if (!document.body.classList.contains("intro-revealed")) return false;
+    if (Date.now() - revealedAt < 450) return false;
+    if (hasOverlayOpen()) return false;
+    return window.scrollY < Math.max(40, services.offsetTop - 90);
+  }
+
+  function snapToDecorations(e) {
+    if (e?.cancelable) e.preventDefault();
+    if (isSnapping) return;
+    isSnapping = true;
+    services.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start",
+    });
+    setTimeout(() => {
+      isSnapping = false;
+    }, 750);
+  }
+
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (isSnapping) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (e.deltaY > 4 && canSnapFromHero()) {
+        snapToDecorations(e);
+      }
+    },
+    { passive: false }
+  );
+
+  window.addEventListener(
+    "touchstart",
+    (e) => {
+      touchStartY = e.touches[0]?.clientY ?? null;
+    },
+    { passive: true }
+  );
+
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (isSnapping) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      if (touchStartY === null) return;
+      const currentY = e.touches[0]?.clientY ?? touchStartY;
+      if (touchStartY - currentY > 16 && canSnapFromHero()) {
+        touchStartY = null;
+        snapToDecorations(e);
+      }
+    },
+    { passive: false }
+  );
+
+  window.addEventListener("keydown", (e) => {
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if ((e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") && canSnapFromHero()) {
+      snapToDecorations(e);
+    }
+  });
 }
 
 async function boot() {
+  document.body.classList.add("intro-pending");
   await hydrateStore();
-  await applySettings();
+  const heroMediaInfo = await applySettings();
+  initHeaderScroll();
+  initHeroToDecorationsSnap();
   initWidgets();
   initGallery();
   initReviews();
   initContactForm();
-  hideSplash();
+  setupIntroSequence(heroMediaInfo);
 }
 
 boot();

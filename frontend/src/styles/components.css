@@ -1,7 +1,7 @@
 .btn {
   display: inline-block;
   background: linear-gradient(135deg, var(--accent2), var(--accent));
-  color: #fff;
+  color: #fff5e1;
   border: 0;
   padding: 12px 26px;
   border-radius: 30px;
@@ -12,8 +12,8 @@
 }
 
 .hero .btn {
-  background: linear-gradient(135deg, #f0d06e, #c89b2b);
-  color: #2b1810;
+  background: linear-gradient(135deg, #f2d7a4, #d1a450);
+  color: #2e1a05;
   font-weight: 600;
 }
 
@@ -64,8 +64,8 @@
 }
 
 .card .lbl {
-  background: linear-gradient(180deg, #e2bd4d, #c89b2b);
-  color: #2b1810;
+  background: linear-gradient(180deg, #f2d7a4, #d1a450);
+  color: #2e1a05;
   font: 700 1.05rem var(--font-heading);
   padding: 12px;
 }
@@ -125,8 +125,8 @@ textarea {
 input:focus,
 textarea:focus {
   outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(200, 155, 43, 0.2);
+  border-color: var(--gold2);
+  box-shadow: 0 0 0 3px rgba(209, 164, 80, 0.28);
 }
 
 .fld {
@@ -135,15 +135,15 @@ textarea:focus {
 }
 
 .fe {
-  color: #c0392b;
+  color: #ff7a6b;
   font-size: 0.8rem;
   min-height: 0;
 }
 
 input.bad,
 textarea.bad {
-  border-color: #c0392b;
-  background: rgba(192, 57, 43, 0.06);
+  border-color: #ff7a6b;
+  background: rgba(255, 122, 107, 0.08);
 }
 
 #rv {
@@ -244,7 +244,7 @@ textarea.bad {
   padding: 2px 4px;
   font-size: clamp(2rem, 8vw, 2.5rem);
   line-height: 1;
-  color: #cdbf94;
+  color: #6f5333;
   cursor: pointer;
   transition: transform 0.2s, color 0.2s;
 }
@@ -271,7 +271,7 @@ textarea.bad {
 }
 
 .err {
-  color: #c0392b;
+  color: #ff7a6b;
   font-size: 0.85rem;
   min-height: 1.3em;
 }
@@ -288,7 +288,7 @@ textarea.bad {
   z-index: 95;
   display: grid;
   place-items: center;
-  background: rgba(15, 10, 3, 0.84);
+  background: rgba(46, 26, 5, 0.86);
   backdrop-filter: blur(8px);
   opacity: 0;
   visibility: hidden;
@@ -307,7 +307,7 @@ textarea.bad {
   border-radius: 20px;
   overflow: hidden;
   background-size: cover;
-  background-color: #0d0608;
+  background-color: #2e1a05;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
   transform: scale(0.78) translateY(40px);
   opacity: 0;
@@ -435,14 +435,14 @@ textarea.bad {
   height: 9px;
   border-radius: 50%;
   border: 0;
-  background: #d8c2b2;
+  background: #5c3311;
   padding: 0;
   cursor: pointer;
   transition: 0.3s;
 }
 
 .dots button.on {
-  background: var(--accent);
+  background: var(--gold);
   width: 24px;
   border-radius: 6px;
 }
@@ -473,6 +473,50 @@ textarea.bad {
 .catw {
   position: relative;
   pointer-events: auto;
+}
+
+body.intro-pending .catw {
+  opacity: 0;
+  transform: translateX(120px);
+  pointer-events: none;
+}
+
+body.intro-revealed .catw {
+  pointer-events: auto;
+  animation: catWalkIn 1.55s cubic-bezier(0.22, 0.85, 0.36, 1) 0.25s both;
+}
+
+@keyframes catWalkIn {
+  0% {
+    opacity: 0;
+    transform: translateX(120px) translateY(0) rotate(0deg);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(96px) translateY(-7px) rotate(-5deg);
+  }
+  26% {
+    transform: translateX(74px) translateY(0) rotate(4deg);
+  }
+  40% {
+    transform: translateX(52px) translateY(-7px) rotate(-5deg);
+  }
+  54% {
+    transform: translateX(32px) translateY(0) rotate(4deg);
+  }
+  68% {
+    transform: translateX(14px) translateY(-6px) rotate(-4deg);
+  }
+  82% {
+    transform: translateX(3px) translateY(0) rotate(2deg);
+  }
+  91% {
+    transform: translateX(0) translateY(-3px) scaleY(0.95) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) translateY(0) scaleY(1) rotate(0deg);
+  }
 }
 
 .cat {

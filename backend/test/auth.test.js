@@ -11,9 +11,14 @@ const {
   authenticateAdmin,
   createAdminAccount,
   createAdminSession,
+  createPasswordResetToken,
   hasAdminAccount,
+  isAdminCsrfTokenValid,
   isAdminSessionValid,
+  isPasswordResetTokenValid,
+  replaceAdminAccount,
   removeAdminSession,
+  resetAdminPassword,
   updateAdminProfile,
 } = await import("../auth.js");
 
@@ -70,4 +75,27 @@ test("admin account setup, password changes, profile data, and sessions", async 
     }),
     /already exists/
   );
+
+  const replacement = await replaceAdminAccount({
+    name: "Replacement Admin",
+    email: "replacement@example.com",
+    password: "A-replacement-password-456",
+  });
+  assert.equal(replacement.email, "replacement@example.com");
+  assert.equal(await authenticateAdmin("new@example.com", "A-new-strong-password-123"), null);
+  assert.ok(await authenticateAdmin("replacement@example.com", "A-replacement-password-456"));
+
+  const expiredToken = createPasswordResetToken("replacement@example.com");
+  assert.ok(isPasswordResetTokenValid(expiredToken));
+  assert.equal(isPasswordResetTokenValid(expiredToken, Date.now() + 16 * 60 * 1000), false);
+  const resetToken = createPasswordResetToken("replacement@example.com");
+  await resetAdminPassword(resetToken, "A-reset-password-789");
+  assert.equal(await authenticateAdmin("replacement@example.com", "A-replacement-password-456"), null);
+  assert.ok(await authenticateAdmin("replacement@example.com", "A-reset-password-789"));
+  await assert.rejects(resetAdminPassword(resetToken, "A-second-reset-password-789"), /invalid or expired/);
+
+  const csrfSession = createAdminSession();
+  assert.equal(isAdminSessionValid(csrfSession.token), true);
+  assert.equal(isAdminCsrfTokenValid(csrfSession.token, csrfSession.csrfToken), true);
+  assert.equal(isAdminCsrfTokenValid(csrfSession.token, "incorrect-token"), false);
 });

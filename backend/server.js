@@ -1,16 +1,24 @@
-import path from "node:path";
-import { timingSafeEqual } from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
+import { fileTypeFromFile } from "file-type";
+import helmet from "helmet";
 import multer from "multer";
 import {
   authenticateAdmin,
+  createPasswordResetToken,
   createAdminAccount,
   createAdminSession,
   getPublicAdminProfile,
   hasAdminAccount,
+  isAdminCsrfTokenValid,
   isAdminSessionValid,
   removeAllAdminSessions,
   removeAdminSession,
+  resetAdminPassword,
   updateAdminProfile,
 } from "./auth.js";
 import {
@@ -22,26 +30,149 @@ import {
   UPLOADS_DIR,
   writeDb,
 } from "./db.js";
+import { config } from "./config.js";
+import { isMailerConfigured, sendPasswordResetEmail } from "./mailer.js";
+
+delete process.env.ADMIN_NAME;
+delete process.env.ADMIN_EMAIL;
+delete process.env.ADMIN_PASSWORD;
 
 ensureStorage();
+readDb();
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3001;
+app.set("trust proxy", config.trustProxy);
 
 app.disable("x-powered-by");
+app.use(helmet());
 app.use(express.json({ limit: "2mb" }));
+
+function logSecurityEvent(req, event) {
+  console.warn(JSON.stringify({
+    timestamp: new Date().toISOString(),
+    event,
+    ip: req.ip,
+    method: req.method,
+    path: req.path,
+  }));
+}
+
+const isSafeMethod = (method) => ["GET", "HEAD", "OPTIONS"].includes(method);
+function requestOrigin(req) {
+  const host = config.trustProxy
+    ? req.get("x-forwarded-host") || req.get("host")
+    : req.get("host");
+  return new URL(`${req.protocol}://${host}`).origin;
+}
+
+app.use((req, res, next) => {
+  if (config.nodeEnv === "production" && !req.secure) {
+    logSecurityEvent(req, "https_required");
+    res.status(403).json({ error: "HTTPS is required." });
+    return;
+  }
+  if (!isSafeMethod(req.method)) {
+    const origin = req.get("origin");
+    let expectedOrigin = "";
+    try {
+      expectedOrigin = requestOrigin(req);
+    } catch {
+      expectedOrigin = "";
+    }
+    if (!origin || origin !== expectedOrigin || req.get("sec-fetch-site") === "cross-site") {
+      logSecurityEvent(req, "cross_origin_write_rejected");
+      res.status(403).json({ error: "Cross-origin requests are not allowed." });
+      return;
+    }
+  }
+  next();
+});
+
+const apiRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 500,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logSecurityEvent(req, "api_rate_limited");
+    res.status(429).json({ error: "Too many requests. Try again later." });
+  },
+});
+const loginRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logSecurityEvent(req, "login_rate_limited");
+    res.status(429).json({ error: "Too many sign-in attempts. Try again later." });
+  },
+});
+const setupRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logSecurityEvent(req, "setup_rate_limited");
+    res.status(429).json({ error: "Too many setup attempts. Try again later." });
+  },
+});
+const resetRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logSecurityEvent(req, "password_reset_rate_limited");
+    res.status(429).json({ error: "Too many reset attempts. Try again later." });
+  },
+});
+const publicWriteRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logSecurityEvent(req, "public_write_rate_limited");
+    res.status(429).json({ error: "Too many submissions. Try again later." });
+  },
+});
+
+app.use("/api", apiRateLimit);
+app.use("/api/auth", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 app.use("/uploads", express.static(UPLOADS_DIR));
 
+function cookieValue(req, name) {
+  const item = String(req.headers.cookie || "")
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith(`${name}=`));
+  return item ? item.slice(name.length + 1) : "";
+}
+
 function sessionToken(req) {
-  const cookies = String(req.headers.cookie || "").split(";");
-  const item = cookies.find((cookie) => cookie.trim().startsWith("smd_admin="));
-  return item ? item.trim().slice("smd_admin=".length) : "";
+  return cookieValue(req, "smd_admin");
 }
 
 function requireAdmin(req, res, next) {
-  if (!isAdminSessionValid(sessionToken(req))) {
+  const token = sessionToken(req);
+  if (!isAdminSessionValid(token)) {
+    logSecurityEvent(req, "admin_auth_rejected");
     res.status(401).json({ error: "Admin login required." });
     return;
+  }
+  if (!isSafeMethod(req.method)) {
+    const csrfHeader = req.get("x-csrf-token") || "";
+    const csrfCookie = cookieValue(req, "smd_csrf");
+    if (!csrfHeader || csrfHeader !== csrfCookie || !isAdminCsrfTokenValid(token, csrfHeader)) {
+      logSecurityEvent(req, "csrf_rejected");
+      res.status(403).json({ error: "CSRF validation failed." });
+      return;
+    }
   }
   next();
 }
@@ -50,10 +181,28 @@ function setSessionCookie(res, session) {
   res.cookie("smd_admin", session.token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
+    secure: config.nodeEnv === "production",
     path: "/api",
     maxAge: session.maxAgeSeconds * 1000,
   });
+  res.cookie("smd_csrf", session.csrfToken, {
+    httpOnly: false,
+    sameSite: "strict",
+    secure: config.nodeEnv === "production",
+    path: "/",
+    maxAge: session.maxAgeSeconds * 1000,
+  });
+}
+
+function clearSessionCookies(res) {
+  for (const cookiePath of ["/api", "/"]) {
+    res.clearCookie(cookiePath === "/api" ? "smd_admin" : "smd_csrf", {
+      httpOnly: cookiePath === "/api",
+      sameSite: "strict",
+      secure: config.nodeEnv === "production",
+      path: cookiePath,
+    });
+  }
 }
 
 const loginFailures = new Map();
@@ -70,6 +219,7 @@ function limitLoginAttempts(req, res, next) {
   const key = `${req.ip}:${email}`;
   const entry = loginFailures.get(key);
   if (entry && entry.lockedUntil > now) {
+    logSecurityEvent(req, "admin_login_locked");
     res.set("Retry-After", String(Math.ceil((entry.lockedUntil - now) / 1000)));
     res.status(429).json({ error: "Too many login attempts. Try again later." });
     return;
@@ -116,23 +266,58 @@ function validSetupKey(req, value) {
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
   filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || "").replace(/[^a-zA-Z0-9.]/g, "").slice(0, 10);
-    const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    cb(null, `${unique}${ext}`);
+    cb(null, `${randomUUID()}${SAFE_MEDIA_TYPES[file.mimetype]?.extension || ""}`);
   },
 });
 
+const SAFE_MEDIA_TYPES = {
+  "image/jpeg": { extension: ".jpg", category: "image" },
+  "image/png": { extension: ".png", category: "image" },
+  "image/webp": { extension: ".webp", category: "image" },
+  "image/gif": { extension: ".gif", category: "image" },
+  "video/mp4": { extension: ".mp4", category: "video" },
+  "video/webm": { extension: ".webm", category: "video" },
+};
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: { fileSize: 100 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, cb) => {
-    const ok = file.mimetype.startsWith("image/") || file.mimetype.startsWith("video/");
-    cb(ok ? null : new Error("Only image and video files are allowed."), ok);
+    const ok = Boolean(SAFE_MEDIA_TYPES[file.mimetype]);
+    cb(ok ? null : new Error("Only JPEG, PNG, WebP, GIF, MP4, or WebM files are allowed."), ok);
   },
 });
 
+async function validateUploadedMedia(req, res, next) {
+  if (!req.file) {
+    next();
+    return;
+  }
+  const uploadedUrl = `/uploads/${req.file.filename}`;
+  const declaredType = SAFE_MEDIA_TYPES[req.file.mimetype];
+  let detectedType;
+  try {
+    detectedType = await fileTypeFromFile(req.file.path);
+  } catch (error) {
+    deleteUploadFile(uploadedUrl);
+    next(error);
+    return;
+  }
+  const isImageTooLarge = declaredType.category === "image" && req.file.size > 20 * 1024 * 1024;
+  if (!detectedType || detectedType.mime !== req.file.mimetype || isImageTooLarge) {
+    deleteUploadFile(uploadedUrl);
+    logSecurityEvent(req, "upload_rejected");
+    res.status(isImageTooLarge ? 413 : 415).json({
+      error: isImageTooLarge
+        ? "Images must be 20 MB or smaller."
+        : "File contents do not match an allowed image or video type.",
+    });
+    return;
+  }
+  next();
+}
+
 function mediaTypeFromFile(file) {
-  return file?.mimetype?.startsWith("video/") ? "video" : "image";
+  return file && SAFE_MEDIA_TYPES[file.mimetype]?.category === "video" ? "video" : "image";
 }
 
 function aspectRatioFrom(value) {
@@ -143,6 +328,14 @@ function aspectRatioFrom(value) {
 
 function objectFitFrom(value) {
   return value === "contain" ? "contain" : "cover";
+}
+
+function requireAdminForFeaturedReview(req, res, next) {
+  if (req.body?.source === "visitor") {
+    next();
+    return;
+  }
+  requireAdmin(req, res, next);
 }
 
 app.get("/api/health", (_req, res) => {
@@ -161,8 +354,9 @@ app.get("/api/auth/status", (req, res) => {
   });
 });
 
-app.post("/api/auth/setup", async (req, res) => {
+app.post("/api/auth/setup", setupRateLimit, async (req, res) => {
   if (!validSetupKey(req, req.body?.setupKey)) {
+    logSecurityEvent(req, "admin_setup_rejected");
     res.status(403).json({ error: "Admin setup is restricted to the local computer or requires the setup key." });
     return;
   }
@@ -171,35 +365,66 @@ app.post("/api/auth/setup", async (req, res) => {
     setSessionCookie(res, createAdminSession());
     res.status(201).json({ profile });
   } catch (error) {
+    logSecurityEvent(req, "admin_setup_failed");
     res.status(400).json({ error: error.message });
   }
 });
 
-app.post("/api/auth/login", limitLoginAttempts, async (req, res) => {
+app.post("/api/auth/login", loginRateLimit, limitLoginAttempts, async (req, res) => {
   try {
     const profile = await authenticateAdmin(req.body?.email, req.body?.password);
     if (!profile) {
       recordLoginFailure(res.locals.loginFailureKey);
+      logSecurityEvent(req, "admin_login_failed");
       res.status(401).json({ error: "Email or password is incorrect." });
       return;
     }
     clearLoginFailures(res.locals.loginFailureKey);
+    logSecurityEvent(req, "admin_login_succeeded");
     setSessionCookie(res, createAdminSession());
     res.set("Cache-Control", "no-store");
     res.json({ profile });
   } catch (error) {
+    logSecurityEvent(req, "admin_login_error");
     res.status(400).json({ error: error.message });
   }
 });
 
-app.post("/api/auth/logout", (req, res) => {
+app.post("/api/auth/password-reset", resetRateLimit, async (req, res) => {
+  if (!isMailerConfigured()) {
+    res.status(503).json({ error: "Password reset email is not configured. Contact the site administrator." });
+    return;
+  }
+  const email = String(req.body?.email || "").trim();
+  const token = createPasswordResetToken(email);
+  if (token) {
+    try {
+      await sendPasswordResetEmail(email, token, requestOrigin(req));
+      logSecurityEvent(req, "password_reset_email_sent");
+    } catch {
+      logSecurityEvent(req, "password_reset_email_failed");
+      res.status(503).json({ error: "Password reset email could not be sent. Try again later." });
+      return;
+    }
+  }
+  res.json({ message: "If the email matches an admin account, a reset link will be sent." });
+});
+
+app.post("/api/auth/password-reset/confirm", resetRateLimit, async (req, res) => {
+  try {
+    await resetAdminPassword(req.body?.token, req.body?.password);
+    logSecurityEvent(req, "admin_password_reset_succeeded");
+    clearSessionCookies(res);
+    res.json({ message: "Password reset complete. Sign in with your new password." });
+  } catch (error) {
+    logSecurityEvent(req, "admin_password_reset_rejected");
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post("/api/auth/logout", requireAdmin, (req, res) => {
   removeAdminSession(sessionToken(req));
-  res.clearCookie("smd_admin", {
-    httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
-    path: "/api",
-  });
+  clearSessionCookies(res);
   res.json({ ok: true });
 });
 
@@ -225,6 +450,7 @@ app.put("/api/auth/profile", requireAdmin, async (req, res) => {
 
 app.get("/api/state", (_req, res) => {
   const { settings, categories, reviews } = readDb();
+  res.set("Cache-Control", "no-store");
   res.json({ settings, categories, reviews });
 });
 
@@ -235,6 +461,7 @@ app.get("/api/admin/state", requireAdmin, (_req, res) => {
 
 // Settings
 app.get("/api/settings", (_req, res) => {
+  res.set("Cache-Control", "no-store");
   res.json(readDb().settings);
 });
 
@@ -245,7 +472,7 @@ app.put("/api/settings", requireAdmin, (req, res) => {
   res.json(db.settings);
 });
 
-app.put("/api/settings/hero-media", requireAdmin, upload.single("media"), (req, res) => {
+app.put("/api/settings/hero-media", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: "A picture or video file is required." });
     return;
@@ -284,7 +511,7 @@ app.get("/api/categories", (_req, res) => {
   res.json(readDb().categories);
 });
 
-app.post("/api/categories", requireAdmin, upload.single("media"), (req, res) => {
+app.post("/api/categories", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
   const title = String(req.body?.title || "").trim();
   if (!title) {
     if (req.file) deleteUploadFile(`/uploads/${req.file.filename}`);
@@ -329,7 +556,7 @@ app.put("/api/categories/reorder", requireAdmin, (req, res) => {
   res.json(db.categories);
 });
 
-app.put("/api/categories/:id", requireAdmin, upload.single("media"), (req, res) => {
+app.put("/api/categories/:id", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
   const db = readDb();
   const idx = db.categories.findIndex((c) => c.id === req.params.id);
   if (idx === -1) {
@@ -386,7 +613,7 @@ app.delete("/api/categories/:id", requireAdmin, (req, res) => {
 });
 
 // Category items (picture / video uploads inside a category)
-app.post("/api/categories/:id/items", requireAdmin, upload.single("media"), (req, res) => {
+app.post("/api/categories/:id/items", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
   const db = readDb();
   const idx = db.categories.findIndex((c) => c.id === req.params.id);
   if (idx === -1) {
@@ -441,7 +668,7 @@ app.get("/api/reviews", (_req, res) => {
   res.json(readDb().reviews);
 });
 
-app.post("/api/reviews", (req, res) => {
+app.post("/api/reviews", publicWriteRateLimit, requireAdminForFeaturedReview, (req, res) => {
   const n = String(req.body?.n || "").trim();
   const r = Math.max(1, Math.min(5, Number(req.body?.r) || 5));
   const t = String(req.body?.t || "").trim();
@@ -476,7 +703,7 @@ app.get("/api/inquiries", requireAdmin, (_req, res) => {
   res.json(readDb().inquiries);
 });
 
-app.post("/api/inquiries", (req, res) => {
+app.post("/api/inquiries", publicWriteRateLimit, (req, res) => {
   const name = String(req.body?.name || "").trim();
   const phone = String(req.body?.phone || "").trim();
   if (!name || !phone) {
@@ -547,10 +774,35 @@ app.post("/api/reset", requireAdmin, (_req, res) => {
   res.json(defaults);
 });
 
-app.use((err, _req, res, _next) => {
-  res.status(400).json({ error: err?.message || "Bad request" });
+app.use((err, req, res, _next) => {
+  const isMulterTypeError = String(err?.message || "").startsWith("Only JPEG, PNG");
+  const isMulterError = err instanceof multer.MulterError;
+  const status = err?.code === "LIMIT_FILE_SIZE"
+    ? 413
+    : isMulterTypeError
+      ? 415
+      : isMulterError
+        ? 400
+      : Number.isInteger(err?.status) && err.status >= 400 && err.status < 500
+        ? err.status
+        : 500;
+  logSecurityEvent(req, status >= 500 ? "request_failed" : "request_rejected");
+  res.status(status).json({
+    error: status === 500 ? "Internal server error." : err?.message || "Bad request.",
+  });
 });
 
-app.listen(PORT, () => {
-  console.log(`Shubh Mangalam backend listening on http://localhost:${PORT}`);
-});
+const listener = config.tlsKeyPath
+  ? https.createServer({
+      key: fs.readFileSync(config.tlsKeyPath),
+      cert: fs.readFileSync(config.tlsCertPath),
+    }, app)
+  : http.createServer(app);
+
+if (config.nodeEnv !== "test") {
+  listener.listen(config.port, config.host, () => {
+    console.log(`Backend listening on ${config.host}:${config.port}.`);
+  });
+}
+
+export { app, listener };

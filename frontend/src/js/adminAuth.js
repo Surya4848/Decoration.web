@@ -1,9 +1,17 @@
+function csrfHeaders() {
+  const csrfCookie = document.cookie
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith("smd_csrf="));
+  return csrfCookie ? { "X-CSRF-Token": csrfCookie.slice("smd_csrf=".length) } : {};
+}
+
 async function authRequest(path, { method = "GET", body } = {}) {
   const response = await fetch(path, {
     method,
     credentials: "same-origin",
     cache: "no-store",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...csrfHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json();
@@ -28,6 +36,9 @@ export async function initializeAdminAuth(onAuthenticated) {
   const app = document.getElementById("adm-app");
   const loginForm = document.getElementById("adm-login-form");
   const setupForm = document.getElementById("adm-setup-form");
+  const forgotPasswordButton = document.getElementById("adm-forgot-password");
+  const resetRequestForm = document.getElementById("adm-reset-request-form");
+  const resetPasswordForm = document.getElementById("adm-reset-password-form");
   const title = document.getElementById("adm-auth-title");
   const description = document.getElementById("adm-auth-description");
 
@@ -40,6 +51,77 @@ export async function initializeAdminAuth(onAuthenticated) {
     gate.hidden = true;
     app.hidden = false;
   }
+
+  forgotPasswordButton.addEventListener("click", () => {
+    clearAuthError();
+    title.textContent = "Reset admin password";
+    description.textContent = "Enter your admin email to request a reset link.";
+    loginForm.hidden = true;
+    forgotPasswordButton.hidden = true;
+    resetRequestForm.hidden = false;
+    document.getElementById("adm-reset-email").focus();
+  });
+
+  document.getElementById("adm-reset-cancel").addEventListener("click", () => {
+    clearAuthError();
+    title.textContent = "Admin sign in";
+    description.textContent = "Sign in with your admin email and password.";
+    resetRequestForm.hidden = true;
+    loginForm.hidden = false;
+    forgotPasswordButton.hidden = false;
+    document.getElementById("adm-login-email").focus();
+  });
+
+  resetRequestForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearAuthError();
+    const submit = resetRequestForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const { message } = await authRequest("/api/auth/password-reset", {
+        method: "POST",
+        body: { email: document.getElementById("adm-reset-email").value },
+      });
+      resetRequestForm.hidden = true;
+      title.textContent = "Check your email";
+      description.textContent = message;
+    } catch (error) {
+      showAuthError(error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  resetPasswordForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    clearAuthError();
+    const password = document.getElementById("adm-reset-password").value;
+    if (password !== document.getElementById("adm-reset-confirm").value) {
+      showAuthError("The passwords do not match.");
+      return;
+    }
+    const submit = resetPasswordForm.querySelector('button[type="submit"]');
+    submit.disabled = true;
+    try {
+      const { message } = await authRequest("/api/auth/password-reset/confirm", {
+        method: "POST",
+        body: {
+          token: document.getElementById("adm-reset-token").value,
+          password,
+        },
+      });
+      resetPasswordForm.reset();
+      resetPasswordForm.hidden = true;
+      loginForm.hidden = false;
+      forgotPasswordButton.hidden = false;
+      title.textContent = "Admin sign in";
+      description.textContent = message;
+    } catch (error) {
+      showAuthError(error.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
 
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -92,6 +174,12 @@ export async function initializeAdminAuth(onAuthenticated) {
   });
 
   try {
+    const settings = await authRequest("/api/settings");
+    const brand = settings.brandName || "Shubh Mangalam";
+    const fullBrand = settings.brandTag ? `${brand} ${settings.brandTag}` : brand;
+    document.querySelector(".adm-auth-logo").textContent = fullBrand;
+    document.title = `Admin Panel – ${fullBrand}`;
+
     const status = await authRequest("/api/auth/status");
     if (status.authenticated && status.profile) {
       await enterAdmin(status.profile);
@@ -102,6 +190,19 @@ export async function initializeAdminAuth(onAuthenticated) {
       description.textContent = "Sign in with your admin email and password.";
       loginForm.hidden = false;
       setupForm.hidden = true;
+      forgotPasswordButton.hidden = false;
+      const resetToken = new URLSearchParams(location.search).get("resetToken");
+      if (resetToken) {
+        document.getElementById("adm-reset-token").value = resetToken;
+        history.replaceState(null, "", location.pathname);
+        resetPasswordForm.hidden = false;
+        loginForm.hidden = true;
+        forgotPasswordButton.hidden = true;
+        title.textContent = "Choose a new password";
+        description.textContent = "Reset links expire after 15 minutes.";
+        document.getElementById("adm-reset-password").focus();
+        return;
+      }
       document.getElementById("adm-login-email").focus();
       return;
     }

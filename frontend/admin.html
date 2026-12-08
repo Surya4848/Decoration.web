@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
   <title>Admin Panel – Shubh Mangalam Decor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,6 +29,30 @@
           <input id="adm-login-password" type="password" autocomplete="current-password" required maxlength="128">
         </div>
         <button class="adm-btn" type="submit">Sign in</button>
+      </form>
+
+      <button class="adm-link-btn" id="adm-forgot-password" type="button" hidden>Forgot password?</button>
+
+      <form class="adm-auth-form" id="adm-reset-request-form" hidden>
+        <div class="adm-field">
+          <label for="adm-reset-email">Admin email</label>
+          <input id="adm-reset-email" type="email" autocomplete="email" required maxlength="254">
+        </div>
+        <button class="adm-btn" type="submit">Send reset link</button>
+        <button class="adm-btn adm-btn-ghost" id="adm-reset-cancel" type="button">Back to sign in</button>
+      </form>
+
+      <form class="adm-auth-form" id="adm-reset-password-form" hidden>
+        <input id="adm-reset-token" type="hidden">
+        <div class="adm-field">
+          <label for="adm-reset-password">New password</label>
+          <input id="adm-reset-password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        </div>
+        <div class="adm-field">
+          <label for="adm-reset-confirm">Confirm new password</label>
+          <input id="adm-reset-confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+        </div>
+        <button class="adm-btn" type="submit">Reset password</button>
       </form>
 
       <form class="adm-auth-form" id="adm-setup-form" hidden>
@@ -224,16 +249,16 @@
           <div class="adm-field adm-colors">
             <div>
               <label for="cat-c1">Color 1</label>
-              <input id="cat-c1" type="color" value="#f3e3b3">
+              <input id="cat-c1" type="color" value="#f2d7a4">
             </div>
             <div>
               <label for="cat-c2">Color 2</label>
-              <input id="cat-c2" type="color" value="#7a1c24">
+              <input id="cat-c2" type="color" value="#5c3311">
             </div>
           </div>
           <div class="adm-field adm-full">
             <label for="cat-media">Category Picture or Video (uploaded to browser storage)</label>
-            <input id="cat-media" type="file" accept="image/*,video/*">
+            <input id="cat-media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
             <div class="adm-media-options">
               <div class="adm-field">
                 <label for="cat-media-aspect">Display aspect ratio</label>
@@ -289,7 +314,7 @@
             <p class="adm-sub">Shown on the category card on the live website.</p>
             <div class="adm-form-actions">
               <label class="adm-btn adm-btn-sm" for="cat-det-cover-input">Upload Picture / Video</label>
-              <input id="cat-det-cover-input" type="file" accept="image/*,video/*" hidden>
+              <input id="cat-det-cover-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" hidden>
               <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="cat-det-cover-clear">Use Gradient Only</button>
             </div>
             <div class="adm-media-options">
@@ -329,7 +354,7 @@
           </div>
           <div class="adm-field">
             <label for="item-media">Picture or Video</label>
-            <input id="item-media" type="file" accept="image/*,video/*" required>
+            <input id="item-media" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" required>
           </div>
           <div class="adm-field adm-full">
             <label>Display sizing</label>
@@ -425,11 +450,11 @@
           </div>
           <div class="adm-field">
             <label for="set-site-primary-color">Primary color (buttons and links)</label>
-            <input id="set-site-primary-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #7a1c24 or rgb(122, 28, 36)">
+            <input id="set-site-primary-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #5c3311 or rgb(92, 51, 17)">
           </div>
           <div class="adm-field">
             <label for="set-site-accent-color">Accent color (highlights)</label>
-            <input id="set-site-accent-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #9e2833 or hsl(355, 60%, 40%)">
+            <input id="set-site-accent-color" type="text" maxlength="80" spellcheck="false" placeholder="e.g. #d1a450 or hsl(39, 58%, 57%)">
           </div>
           <div class="adm-theme-preview adm-full" id="set-theme-preview" aria-live="polite">
             <h3>Website design preview</h3>
@@ -477,8 +502,8 @@
           </div>
           <div class="adm-field adm-full">
             <label for="set-hero-video">Homepage Background Picture or Video</label>
-            <input id="set-hero-video" type="file" accept="image/*,video/*">
-            <p class="adm-sub">Choose a display ratio and fit, preview the media, then save to upload it (up to 100 MB).</p>
+            <input id="set-hero-video" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
+            <p class="adm-sub">Choose a display ratio and fit, preview the media, then save to upload it (images up to 20 MB, videos up to 100 MB).</p>
             <div class="adm-media-options">
               <div class="adm-field">
                 <label for="set-hero-aspect">Aspect ratio</label>

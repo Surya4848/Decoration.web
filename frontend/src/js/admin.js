@@ -1217,7 +1217,14 @@ function clearHeroMediaPreview() {
 }
 
 function isSupportedMediaFile(file) {
-  return file && (file.type.startsWith("image/") || file.type.startsWith("video/"));
+  return file && [
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "video/mp4",
+    "video/webm",
+  ].includes(file.type);
 }
 
 function bindPreviewSizing(aspectId, fitId, previewIds, inputId) {
@@ -1441,8 +1448,8 @@ function bindEvents() {
       objectFit: document.getElementById("cat-media-fit").value,
     });
     e.target.reset();
-    document.getElementById("cat-c1").value = "#f3e3b3";
-    document.getElementById("cat-c2").value = "#7a1c24";
+    document.getElementById("cat-c1").value = "#f2d7a4";
+    document.getElementById("cat-c2").value = "#5c3311";
     clearCategoryPreview();
     renderAll();
     notify(`Added "${title}" to Decorations and left menu.`);

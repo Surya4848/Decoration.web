@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
-const DATA_DIR = path.resolve(import.meta.dirname, "data");
-const DB_PATH = path.join(DATA_DIR, "db.json");
-export const UPLOADS_DIR = path.resolve(import.meta.dirname, "uploads");
+const DATA_DIR = path.resolve(process.env.DB_DIR || path.join(import.meta.dirname, "data"));
+const DB_PATH = path.resolve(process.env.DB_PATH || path.join(DATA_DIR, "db.json"));
+export const UPLOADS_DIR = path.resolve(process.env.UPLOADS_DIR || path.join(import.meta.dirname, "uploads"));
 
 export const DEFAULT_CATEGORIES = [
   { id: "cat-premium-decorations", title: "Premium Decorations", colors: ["#f3e3b3", "#d9b53f"], coverMediaUrl: "", coverMediaType: "", items: [] },
@@ -74,32 +75,57 @@ export function getDefaultDb() {
 }
 
 export function ensureStorage() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") {
+    fs.chmodSync(DATA_DIR, 0o700);
+    fs.chmodSync(UPLOADS_DIR, 0o700);
+  }
   if (!fs.existsSync(DB_PATH)) {
-    fs.writeFileSync(DB_PATH, JSON.stringify(getDefaultDb(), null, 2), "utf8");
+    fs.writeFileSync(DB_PATH, JSON.stringify(getDefaultDb(), null, 2), { encoding: "utf8", mode: 0o600 });
+  } else if (process.platform !== "win32") {
+    fs.chmodSync(DB_PATH, 0o600);
   }
 }
 
 export function readDb() {
   ensureStorage();
+  let parsed;
   try {
-    const raw = fs.readFileSync(DB_PATH, "utf8");
-    const parsed = JSON.parse(raw);
-    return {
-      settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
-      categories: Array.isArray(parsed.categories) ? parsed.categories : getDefaultDb().categories,
-      reviews: Array.isArray(parsed.reviews) ? parsed.reviews : getDefaultDb().reviews,
-      inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
-    };
-  } catch {
-    return getDefaultDb();
+    parsed = JSON.parse(fs.readFileSync(DB_PATH, "utf8"));
+  } catch (error) {
+    throw new Error("Database file is unreadable or contains invalid JSON.", { cause: error });
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Database file must contain a JSON object.");
+  }
+  return {
+    settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
+    categories: Array.isArray(parsed.categories) ? parsed.categories : getDefaultDb().categories,
+    reviews: Array.isArray(parsed.reviews) ? parsed.reviews : getDefaultDb().reviews,
+    inquiries: Array.isArray(parsed.inquiries) ? parsed.inquiries : [],
+  };
 }
 
 export function writeDb(data) {
   ensureStorage();
-  fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), "utf8");
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Database update must be a JSON object.");
+  }
+  const temporaryPath = path.join(DATA_DIR, `.db-${randomUUID()}.tmp`);
+  let descriptor;
+  try {
+    descriptor = fs.openSync(temporaryPath, "wx", 0o600);
+    fs.writeFileSync(descriptor, JSON.stringify(data, null, 2), "utf8");
+    fs.fsyncSync(descriptor);
+    fs.closeSync(descriptor);
+    descriptor = undefined;
+    fs.renameSync(temporaryPath, DB_PATH);
+    if (process.platform !== "win32") fs.chmodSync(DB_PATH, 0o600);
+  } finally {
+    if (descriptor !== undefined) fs.closeSync(descriptor);
+    if (fs.existsSync(temporaryPath)) fs.unlinkSync(temporaryPath);
+  }
   return data;
 }
 

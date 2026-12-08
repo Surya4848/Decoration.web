@@ -113,10 +113,20 @@ function persistLocalMirror() {
   writeJson(KEYS.inquiries, state.inquiries);
 }
 
+function csrfHeaders() {
+  const csrfCookie = document.cookie
+    .split(";")
+    .map((cookie) => cookie.trim())
+    .find((cookie) => cookie.startsWith("smd_csrf="));
+  if (!csrfCookie) return {};
+  return { "X-CSRF-Token": csrfCookie.slice("smd_csrf=".length) };
+}
+
 async function apiJson(url, options = {}) {
+  const { headers: customHeaders = {}, ...requestOptions } = options;
   const res = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
+    ...requestOptions,
+    headers: { "Content-Type": "application/json", ...csrfHeaders(), ...customHeaders },
   });
   if (!res.ok) {
     throw new Error(`Request failed: ${res.status}`);
@@ -188,7 +198,11 @@ export async function uploadHeroMedia(file, { aspectRatio = "auto", objectFit = 
     formData.append("media", file);
     formData.append("aspectRatio", aspectRatio);
     formData.append("objectFit", objectFit);
-    const res = await fetch("/api/settings/hero-media", { method: "PUT", body: formData });
+    const res = await fetch("/api/settings/hero-media", {
+      method: "PUT",
+      headers: csrfHeaders(),
+      body: formData,
+    });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to upload homepage media.");
     state.settings = { ...DEFAULT_SETTINGS, ...data };
@@ -212,7 +226,7 @@ export async function uploadHeroMedia(file, { aspectRatio = "auto", objectFit = 
 
 export async function clearHeroMedia() {
   if (backendOnline) {
-    const res = await fetch("/api/settings/hero-media", { method: "DELETE" });
+    const res = await fetch("/api/settings/hero-media", { method: "DELETE", headers: csrfHeaders() });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to remove homepage media.");
     state.settings = { ...DEFAULT_SETTINGS, ...data };
@@ -251,7 +265,7 @@ export async function createCategory({ title, colors, file, aspectRatio = "auto"
       fd.append("aspectRatio", aspectRatio);
       fd.append("objectFit", objectFit);
     }
-    const res = await fetch("/api/categories", { method: "POST", body: fd });
+    const res = await fetch("/api/categories", { method: "POST", headers: csrfHeaders(), body: fd });
     if (!res.ok) throw new Error("Failed to create category");
     const created = normalizeCategory(await res.json());
     state.categories.push(created);
@@ -294,6 +308,7 @@ export async function updateCategoryCover(
     }
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}`, {
       method: "PUT",
+      headers: csrfHeaders(),
       body: fd,
     });
     if (!res.ok) throw new Error("Failed to update cover");
@@ -371,6 +386,7 @@ export async function addCategoryItem(
     fd.append("objectFit", objectFit);
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}/items`, {
       method: "POST",
+      headers: csrfHeaders(),
       body: fd,
     });
     if (!res.ok) throw new Error("Failed to upload item");

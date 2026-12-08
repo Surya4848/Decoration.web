@@ -13,7 +13,19 @@ npm test    # Run admin authentication tests
 npm start
 ```
 
-The backend loads `backend/.env` when started with these npm scripts. The file is Git-ignored. For remote first-time setup, set a private `ADMIN_SETUP_KEY` there and enter the same value on the setup screen; use `NODE_ENV=production` when serving the admin over HTTPS.
+The backend loads `backend/.env` when started with these npm scripts. Copy `backend/.env.example` to `backend/.env` and keep the latter private; it is Git-ignored. For remote first-time setup, set a random `ADMIN_SETUP_KEY` with at least 32 characters and enter it on the setup screen.
+
+To configure or replace the admin login from `backend/.env`, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` there, then run `npm run admin:configure` from `backend`. This explicit command replaces the current account; the password is stored as a salted hash in ignored runtime data. The live server removes those variables from its process environment. Use a unique password of at least 10 characters, and never commit `.env`.
+
+### Security and deployment
+
+- Production startup requires `NODE_ENV=production`, a strong `ADMIN_SETUP_KEY`, an HTTPS `PUBLIC_ORIGIN`, and either both TLS certificate paths or a configured trusted `TRUST_PROXY`. When using a reverse proxy, firewall the backend port so only that proxy can reach it; do not trust arbitrary forwarded headers. The backend binds to `127.0.0.1` by default.
+- Admin writes require a same-origin request and a per-session CSRF token. Sessions use `HttpOnly`, `SameSite=Strict`, and production-only `Secure` cookies, expire after 12 hours, and are invalidated when credentials change. HTTPS/HSTS must also be configured on the public proxy or static frontend host.
+- API responses use Helmet headers; the Vite dev/preview servers set frontend CSP and related headers. For any other static hosting provider, configure equivalent CSP, `frame-ancestors`, `Referrer-Policy`, `X-Content-Type-Options`, and HSTS headers at that host.
+- Same-origin requests are enforced and CORS is not enabled. API and authentication rate limits use an in-memory store; use a shared rate-limit store before running multiple backend instances. Security events are emitted as structured JSON to stdout without credentials; forward logs to a protected monitoring service and apply a retention policy.
+- The database is a local JSON file, not SQL, so parameterized SQL queries do not apply. Writes are atomic and data/auth files are private on POSIX systems; keep `backend/data` and `backend/uploads` outside public/static hosting and protect the Windows directory ACLs. Back up the data securely.
+- Uploads accept JPEG, PNG, WebP, GIF, MP4, or WebM, verify file signatures, cap images at 20 MB and videos at 100 MB. Password reset uses single-use 15-minute tokens; configure SMTP settings in `.env` before enabling email reset in production.
+- The backend uses only one local process by default. It does not configure a database encryption key or external log service; deployments handling sensitive customer data should use encrypted storage/backups and managed monitoring.
 
 ### 2. Start the Frontend (`http://localhost:4173`)
 
