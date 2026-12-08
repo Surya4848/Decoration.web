@@ -73,11 +73,18 @@
       </section>
     </div>
 
-    <section id="gallery-preview">
-      <h2>Gallery</h2>
-      <div class="bar"></div>
-      <div class="mason gallery-preview-grid" id="gal"></div>
-      <div style="text-align:center;margin-top:8px"><a class="btn" href="#gallery">View More</a></div>
+    <section id="gallery-preview" aria-labelledby="gallery-preview-title">
+      <div class="gallery-showcase">
+        <div class="gallery-copy">
+          <h2 id="gallery-preview-title">Gallery</h2>
+          <div class="bar" aria-hidden="true"></div>
+          <p>Explore the beautiful details behind our most memorable celebrations.</p>
+          <a class="btn" href="#gallery">View More</a>
+        </div>
+        <div class="gallery-helix-stage" role="group" aria-label="Featured decoration photos, rotating gallery">
+          <div class="mason gallery-preview-grid gallery-helix" id="gal"></div>
+        </div>
+      </div>
     </section>
 
     <section id="owner-profile" class="owner-profile" aria-labelledby="owner-profile-title">

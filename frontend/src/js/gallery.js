@@ -303,8 +303,8 @@ export function initGallery() {
     );
 
     for (let i = 0; i < count; i += 1) {
-      if (i < uploadedPool.length) {
-        const entry = uploadedPool[i];
+      if (i < uploadedPool.length || (uniformAspectRatio && uploadedPool.length)) {
+        const entry = uploadedPool[i % uploadedPool.length];
         const mediaRef = uniformAspectRatio
           ? { ...entry.mediaRef, aspectRatio: "4:3" }
           : entry.mediaRef;
@@ -568,7 +568,14 @@ export function initGallery() {
   });
   moreDecorationsEl.hidden = categories.length <= 5;
 
-  fillGallery(galEl, 4);
+  fillGallery(galEl, 10);
+  galEl.querySelectorAll(".gallery-preview-tile").forEach((tile, index, tiles) => {
+    const midpoint = (tiles.length - 1) / 2;
+    tile.style.setProperty("--helix-angle", `${(index / tiles.length) * 360}deg`);
+    tile.style.setProperty("--helix-y", `${(midpoint - index) * 20}px`);
+    tile.style.setProperty("--helix-index", index);
+    tile.style.setProperty("--helix-count", tiles.length);
+  });
   fillGallery(gal2El, 24);
 
   const cardObserver = new IntersectionObserver(

@@ -108,10 +108,6 @@
     column-gap: 14px;
   }
 
-  #gallery-preview .mason {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .mason div {
     margin-bottom: 14px;
   }
@@ -124,6 +120,10 @@
 
   #services .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #gallery-preview {
+    max-width: 1160px;
   }
 
   #burger {
@@ -219,9 +219,42 @@
 
 }
 
-@media (min-width: 960px) {
-  #gallery-preview .mason {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+@media (max-width: 767px) {
+  #gallery-preview .gallery-showcase {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    min-height: 0;
+  }
+
+  #gallery-preview .gallery-copy {
+    max-width: 100%;
+    text-align: center;
+  }
+
+  #gallery-preview .gallery-copy h2 {
+    text-align: center;
+  }
+
+  #gallery-preview .gallery-copy .bar {
+    margin: 8px auto 12px;
+  }
+
+  #gallery-preview .gallery-copy p {
+    margin: 0 auto 16px;
+  }
+
+  #gallery-preview .gallery-helix-stage {
+    min-height: 300px;
+    perspective: 800px;
+  }
+
+  #gallery-preview .gallery-helix {
+    height: 270px;
+  }
+
+  #gallery-preview .gallery-helix .gallery-preview-tile {
+    width: clamp(112px, 34vw, 150px);
+    transform: translate(-50%, -50%) rotateY(var(--helix-angle)) translateZ(clamp(120px, 38vw, 165px)) translateY(var(--helix-y));
   }
 }
 

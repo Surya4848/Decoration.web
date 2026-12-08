@@ -347,21 +347,93 @@
   padding: 12px 0;
 }
 
-#gallery-preview .mason {
+#gallery-preview .gallery-showcase {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--content-gap);
-  padding: 8px 0 12px;
+  grid-template-columns: minmax(220px, 0.8fr) minmax(0, 1.6fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 72px);
+  min-height: 390px;
 }
 
-#gallery-preview .mason div {
+#gallery-preview .gallery-copy {
+  position: relative;
+  z-index: 1;
+  max-width: 360px;
+}
+
+#gallery-preview .gallery-copy h2 {
+  margin-bottom: 0;
+  text-align: left;
+}
+
+#gallery-preview .gallery-copy .bar {
+  margin: 10px 0 20px;
+}
+
+#gallery-preview .gallery-copy p {
+  max-width: 32ch;
+  margin: 0 0 24px;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  line-height: 1.7;
+}
+
+#gallery-preview .gallery-copy .btn {
+  display: inline-flex;
+}
+
+#gallery-preview .gallery-helix-stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 380px;
+  place-items: center;
+  perspective: 1050px;
+  perspective-origin: 50% 48%;
+  overflow: hidden;
+}
+
+#gallery-preview .gallery-helix {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 330px;
+  padding: 0;
+  transform-style: preserve-3d;
+  animation: galleryHelixTurn 34s linear infinite;
+}
+
+#gallery-preview .gallery-helix .gallery-preview-tile {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: clamp(128px, 17vw, 190px);
   aspect-ratio: 4 / 3;
   margin: 0;
+  border: 2px solid rgba(255, 250, 240, 0.9);
+  border-radius: 14px;
+  box-shadow: 0 14px 34px rgba(34, 20, 8, 0.28);
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) rotateY(var(--helix-angle)) translateZ(clamp(150px, 20vw, 230px)) translateY(var(--helix-y));
 }
 
-#gallery-preview .mason div img,
-#gallery-preview .mason div video {
+#gallery-preview .gallery-helix .gallery-preview-tile img,
+#gallery-preview .gallery-helix .gallery-preview-tile video {
   height: 100%;
+}
+
+@keyframes galleryHelixTurn {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
+#gallery-preview .gallery-helix-stage:hover .gallery-helix,
+#gallery-preview .gallery-helix-stage:focus-within .gallery-helix {
+  animation-play-state: paused;
 }
 
 #gpage .mason,
