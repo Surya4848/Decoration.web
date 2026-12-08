@@ -1,4 +1,4 @@
-# Shubh Mangalam Decor
+# Jk.orchid Decor
 
 Full-stack wedding & event decorations web application with a storefront (`index.html`), responsive Admin Panel (`admin.html`), and Node/Express API + media upload backend.
 

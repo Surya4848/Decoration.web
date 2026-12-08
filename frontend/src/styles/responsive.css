@@ -1,7 +1,39 @@
 @media (max-width: 767px) {
+  #services .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .owner-profile-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .owner-profile-photo {
+    aspect-ratio: 1;
+    max-width: 420px;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .owner-profile-card .stats {
+    gap: 8px;
+  }
+
+  .owner-profile-card .stats > div {
+    padding: 9px 5px;
+    font-size: 0.72rem;
+  }
+
+  .owner-profile-card .stats b {
+    font-size: 1.05rem;
+  }
+
   .album-products {
-    gap: 12px;
-    padding: 12px 12px 32px;
+    gap: var(--content-gap);
+    padding: var(--content-gap) var(--section-inline) var(--section-space);
+  }
+
+  .premium-album-products {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .album-product-photo {
@@ -9,16 +41,24 @@
   }
 
   .album-product-details {
-    padding: 10px;
+    padding: 0 var(--card-padding) var(--card-padding);
   }
 
-  .album-product-details h3 {
+  .album-product-open h3 {
     font-size: 0.95rem;
-    margin-bottom: 10px;
+    padding-top: 10px;
   }
 
   .album-product-actions {
     gap: 6px;
+  }
+
+  .album-item-detail-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .album-item-detail-info {
+    padding: 4px;
   }
 
   .album-book-now,
@@ -68,12 +108,24 @@
     column-gap: 14px;
   }
 
+  #gallery-preview .mason {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .mason div {
     margin-bottom: 14px;
   }
 }
 
 @media (min-width: 768px) {
+  section {
+    max-width: 1160px;
+  }
+
+  #services .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   #burger {
     display: none;
   }
@@ -117,16 +169,16 @@
   }
 
   .grid {
-    gap: 24px;
+    gap: var(--content-gap);
   }
 
   footer {
-    padding: 36px 24px;
+    padding: 22px 18px calc(22px + 72px);
   }
 
   footer a {
     display: inline-block;
-    margin: 6px 14px;
+    margin: 4px 10px;
   }
 
   .float {
@@ -165,9 +217,11 @@
     margin-bottom: 16px;
   }
 
-  #gpage .mason,
-  #album .mason {
-    padding: 16px 24px 48px;
+}
+
+@media (min-width: 960px) {
+  #gallery-preview .mason {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -198,6 +252,35 @@
 
   .lbn:hover {
     background: rgba(255, 255, 255, 0.3);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .album-product-card {
+    transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .album-product-card:hover,
+  .album-product-card:focus-within {
+    transform: translateY(-4px);
+  }
+
+  .card .pic img,
+  .card .pic video,
+  .album-product-photo img,
+  .album-product-photo video {
+    transition: transform 0.3s ease;
+  }
+
+  .card.show:hover .pic img,
+  .card.show:focus-visible .pic img,
+  .card.show:hover .pic video,
+  .card.show:focus-visible .pic video,
+  .album-product-card:hover .album-product-photo img,
+  .album-product-card:focus-within .album-product-photo img,
+  .album-product-card:hover .album-product-photo video,
+  .album-product-card:focus-within .album-product-photo video {
+    transform: scale(1.04);
   }
 }
 

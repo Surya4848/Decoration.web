@@ -12,6 +12,10 @@
   --gold2: #f2d7a4;
   --line: #5c3311;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  --section-space: clamp(28px, 4vw, 48px);
+  --section-inline: clamp(16px, 2vw, 24px);
+  --content-gap: clamp(12px, 2vw, 20px);
+  --card-padding: clamp(14px, 2vw, 20px);
   box-sizing: border-box;
 }
 
@@ -37,6 +41,17 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(68px + env(safe-area-inset-top, 0px));
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 body {
@@ -45,6 +60,7 @@ body {
   font-family: var(--font-body);
   line-height: 1.6;
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body:has(#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open) {

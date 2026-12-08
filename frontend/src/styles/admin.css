@@ -550,6 +550,10 @@
   background: var(--bg);
 }
 
+.owner-profile-admin-preview {
+  aspect-ratio: 4 / 3;
+}
+
 .adm-preview img,
 .adm-preview video {
   display: block;

@@ -1,3 +1,5 @@
+import Lenis from "lenis";
+import "lenis/dist/lenis.css";
 import { initContactForm } from "./contact.js";
 import { initGallery } from "./gallery.js";
 import { getMediaRecord } from "./mediaDb.js";
@@ -14,7 +16,7 @@ function aspectRatioCss(value) {
 async function applySettings() {
   const s = getSettings();
   applyDesignTheme(s);
-  const brand = s.brandName || "Shubh Mangalam";
+  const brand = s.brandName || "Jk.orchid";
   const tag = s.brandTag ?? "Decor";
   const fullBrand = tag ? `${brand} ${tag}` : brand;
 
@@ -66,6 +68,66 @@ async function applySettings() {
   if (heroSub) heroSub.textContent = s.heroSubtitle;
   if (heroCta) heroCta.textContent = s.heroCta;
 
+  const ownerHeading = document.getElementById("owner-profile-title");
+  const ownerName = String(s.ownerName || "Surya");
+  const ownerDegree = String(s.ownerDegree || "");
+  const ownerSpecialties = String(s.ownerSpecialties || "")
+    .split(",")
+    .map((specialty) => specialty.trim())
+    .filter(Boolean)
+    .slice(0, 12);
+  if (ownerHeading) ownerHeading.textContent = s.ownerHeading || "The Person Behind Your Celebrations";
+  const ownerNameHeading = document.getElementById("owner-profile-name");
+  if (ownerNameHeading) ownerNameHeading.textContent = ownerName;
+  const ownerRole = document.querySelector(".owner-profile-role");
+  if (ownerRole) {
+    ownerRole.textContent = s.ownerRole || "";
+    ownerRole.hidden = !s.ownerRole;
+  }
+  const ownerIntro = document.querySelector(".owner-profile-intro");
+  if (ownerIntro) {
+    ownerIntro.textContent = s.ownerIntro || "";
+    ownerIntro.hidden = !s.ownerIntro;
+  }
+  const ownerKicker = document.querySelector(".owner-profile-kicker");
+  if (ownerKicker) ownerKicker.textContent = fullBrand;
+  const ownerDegreeValue = document.getElementById("owner-profile-degree");
+  if (ownerDegreeValue) ownerDegreeValue.textContent = ownerDegree;
+  const ownerDegreeRow = document.getElementById("owner-profile-degree-row");
+  if (ownerDegreeRow) ownerDegreeRow.hidden = !ownerDegree;
+  const ownerSpecialtyHeading = document.querySelector(".owner-profile-specialty-heading");
+  if (ownerSpecialtyHeading) ownerSpecialtyHeading.hidden = ownerSpecialties.length === 0;
+  const ownerSpecialtyTags = document.querySelector(".owner-profile-tags");
+  if (ownerSpecialtyTags) {
+    ownerSpecialtyTags.replaceChildren(...ownerSpecialties.map((specialty) => {
+      const tag = document.createElement("li");
+      tag.textContent = specialty;
+      return tag;
+    }));
+    ownerSpecialtyTags.hidden = ownerSpecialties.length === 0;
+  }
+  const ownerPhoto = document.querySelector(".owner-profile-photo");
+  const ownerPhotoImage = ownerPhoto?.querySelector(".owner-profile-image");
+  const ownerPhotoAvatar = ownerPhoto?.querySelector(".owner-profile-avatar");
+  const ownerPhotoNote = ownerPhoto?.querySelector(".owner-profile-photo-note");
+  let ownerPhotoUrl = s.ownerPhotoUrl || "";
+  if (!ownerPhotoUrl && s.ownerPhotoId) {
+    const ownerPhotoRecord = await getMediaRecord(s.ownerPhotoId);
+    ownerPhotoUrl = ownerPhotoRecord?.url || "";
+  }
+  if (ownerPhotoImage) {
+    ownerPhotoImage.hidden = !ownerPhotoUrl;
+    if (ownerPhotoUrl) {
+      ownerPhotoImage.src = ownerPhotoUrl;
+      ownerPhotoImage.alt = `${ownerName} profile photo`;
+    } else {
+      ownerPhotoImage.removeAttribute("src");
+      ownerPhotoImage.alt = "";
+    }
+  }
+  if (ownerPhotoAvatar) ownerPhotoAvatar.hidden = Boolean(ownerPhotoUrl);
+  if (ownerPhotoNote) ownerPhotoNote.hidden = Boolean(ownerPhotoUrl);
+
   let heroMediaInfo = null;
   const hero = document.querySelector(".hero");
   if (hero) {
@@ -106,6 +168,7 @@ async function applySettings() {
       }
 
       hero.classList.add("has-media");
+      if (isVideo) hero.classList.add("has-video");
       hero.insertBefore(media, hero.firstChild);
       heroMediaInfo = { hero, media, isVideo };
     }
@@ -141,6 +204,9 @@ async function applySettings() {
 }
 
 let revealedAt = 0;
+let isHeroSnapActive = false;
+let heroSnapDirection = 0;
+let hasSnappedFromHero = false;
 
 function setupIntroSequence(heroMediaInfo) {
   const splash = document.getElementById("splash");
@@ -227,6 +293,7 @@ function setupIntroSequence(heroMediaInfo) {
       "error",
       () => {
         hero.classList.remove("has-media");
+        hero.classList.remove("has-video");
         hero.style.removeProperty("aspect-ratio");
         media.remove();
         heroMediaInfo = null;
@@ -289,13 +356,12 @@ function initHeaderScroll() {
   }
 }
 
-function initHeroToDecorationsSnap() {
+function initHeroToDecorationsSnap(lenis) {
   const services = document.getElementById("services");
   const hero = document.querySelector(".hero");
   if (!services || !hero || hero.nextElementSibling !== services) return;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
 
-  let isSnapping = false;
   let touchStartY = null;
 
   function hasOverlayOpen() {
@@ -303,34 +369,61 @@ function initHeroToDecorationsSnap() {
   }
 
   function canSnapFromHero() {
+    if (hasSnappedFromHero) return false;
     if (!document.body.classList.contains("intro-revealed")) return false;
     if (Date.now() - revealedAt < 450) return false;
     if (hasOverlayOpen()) return false;
     return window.scrollY < Math.max(40, services.offsetTop - 90);
   }
 
-  function snapToDecorations(e) {
-    if (e?.cancelable) e.preventDefault();
-    if (isSnapping) return;
-    isSnapping = true;
-    services.scrollIntoView({
-      behavior: reducedMotion ? "auto" : "smooth",
-      block: "start",
-    });
-    setTimeout(() => {
-      isSnapping = false;
-    }, 750);
+  function canSnapToHero() {
+    if (!document.body.classList.contains("intro-revealed")) return false;
+    if (Date.now() - revealedAt < 450) return false;
+    if (hasOverlayOpen() || window.scrollY < 40) return false;
+    return services.getBoundingClientRect().top >= -80;
   }
+
+  function cancelSnap() {
+    const interruptedDirection = heroSnapDirection;
+    isHeroSnapActive = false;
+    heroSnapDirection = 0;
+    if (interruptedDirection < 0) hasSnappedFromHero = false;
+    lenis.scrollTo(window.scrollY, { immediate: true });
+  }
+
+  function snapTo(e, target, direction) {
+    if (e?.cancelable) e.preventDefault();
+    if (isHeroSnapActive) return;
+    isHeroSnapActive = true;
+    heroSnapDirection = direction;
+    if (direction > 0) hasSnappedFromHero = true;
+    lenis.scrollTo(target, {
+      duration: 0.8,
+      immediate: reducedMotion,
+      onComplete: () => {
+        if (heroSnapDirection !== direction) return;
+        isHeroSnapActive = false;
+        heroSnapDirection = 0;
+      },
+    });
+  }
+
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (window.scrollY < 40) hasSnappedFromHero = false;
+    },
+    { passive: true }
+  );
 
   window.addEventListener(
     "wheel",
     (e) => {
-      if (isSnapping) {
-        if (e.cancelable) e.preventDefault();
-        return;
-      }
+      if (isHeroSnapActive) return;
       if (e.deltaY > 4 && canSnapFromHero()) {
-        snapToDecorations(e);
+        snapTo(e, services, 1);
+      } else if (e.deltaY < -4 && canSnapToHero()) {
+        snapTo(e, hero, -1);
       }
     },
     { passive: false }
@@ -347,15 +440,27 @@ function initHeroToDecorationsSnap() {
   window.addEventListener(
     "touchmove",
     (e) => {
-      if (isSnapping) {
-        if (e.cancelable) e.preventDefault();
-        return;
+      if (isHeroSnapActive) {
+        const currentY = e.touches[0]?.clientY ?? touchStartY;
+        const pageDelta = touchStartY === null ? 0 : touchStartY - currentY;
+        if (
+          touchStartY === null ||
+          Math.abs(pageDelta) <= 16 ||
+          Math.sign(pageDelta) === heroSnapDirection
+        ) {
+          if (e.cancelable) e.preventDefault();
+          return;
+        }
+        cancelSnap();
       }
       if (touchStartY === null) return;
       const currentY = e.touches[0]?.clientY ?? touchStartY;
       if (touchStartY - currentY > 16 && canSnapFromHero()) {
         touchStartY = null;
-        snapToDecorations(e);
+        snapTo(e, services, 1);
+      } else if (currentY - touchStartY > 16 && canSnapToHero()) {
+        touchStartY = null;
+        snapTo(e, 0, -1);
       }
     },
     { passive: false }
@@ -365,9 +470,49 @@ function initHeroToDecorationsSnap() {
     const tag = e.target?.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if ((e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") && canSnapFromHero()) {
-      snapToDecorations(e);
+      snapTo(e, services, 1);
+    } else if ((e.key === "ArrowUp" || e.key === "PageUp") && canSnapToHero()) {
+      snapTo(e, 0, -1);
     }
   });
+}
+
+function initSmoothScroll() {
+  const services = document.getElementById("services");
+
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (isHeroSnapActive && event.deltaY * heroSnapDirection > 0 && event.cancelable) {
+        event.preventDefault();
+      }
+    },
+    { capture: true, passive: false }
+  );
+
+  const lenis = new Lenis({
+    autoRaf: true,
+    anchors: true,
+    virtualScroll: ({ deltaY, event }) => {
+      if (!isHeroSnapActive || event.type !== "wheel") return true;
+      if (deltaY * heroSnapDirection > 0) return false;
+      const interruptedDirection = heroSnapDirection;
+      isHeroSnapActive = false;
+      heroSnapDirection = 0;
+      if (interruptedDirection < 0) hasSnappedFromHero = false;
+      lenis.scrollTo(window.scrollY, { immediate: true });
+      return true;
+    },
+    prevent: (node) => {
+      if (isHeroSnapActive) return false;
+      if (!document.body.classList.contains("intro-revealed")) return true;
+      if (node.closest("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open")) return true;
+      return Boolean(
+        !hasSnappedFromHero && services && window.scrollY < Math.max(40, services.offsetTop - 90)
+      );
+    },
+  });
+  return lenis;
 }
 
 async function boot() {
@@ -375,7 +520,8 @@ async function boot() {
   await hydrateStore();
   const heroMediaInfo = await applySettings();
   initHeaderScroll();
-  initHeroToDecorationsSnap();
+  const lenis = initSmoothScroll();
+  initHeroToDecorationsSnap(lenis);
   initWidgets();
   initGallery();
   initReviews();

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <title>Admin Panel – Shubh Mangalam Decor</title>
+  <title>Admin Panel – Jk.orchid Decor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
@@ -14,7 +14,7 @@
 <body>
   <section class="adm-auth-gate" id="adm-auth-gate" hidden aria-labelledby="adm-auth-title">
     <div class="adm-auth-card">
-      <a class="logo gold adm-auth-logo" href="./index.html">Shubh Mangalam</a>
+      <a class="logo gold adm-auth-logo" href="./index.html">Jk.orchid</a>
       <h1 id="adm-auth-title">Admin sign in</h1>
       <p class="adm-sub" id="adm-auth-description">Sign in to manage your website.</p>
       <p class="adm-auth-error" id="adm-auth-error" role="alert" hidden></p>
@@ -87,7 +87,7 @@
     <div class="adm-brand">
       <button id="adm-menu-toggle" class="adm-menu-btn" type="button" aria-label="Toggle menu" aria-expanded="false">&#9776;</button>
       <div class="adm-brand-view" id="adm-brand-view">
-        <span class="logo gold" id="adm-brand-display">Shubh Mangalam</span>
+        <span class="logo gold" id="adm-brand-display">Jk.orchid</span>
         <button id="adm-brand-edit-btn" class="adm-link-btn" type="button">Edit</button>
       </div>
       <form class="adm-name-form" id="adm-brand-form" hidden>
@@ -466,7 +466,7 @@
           </div>
           <div class="adm-field">
             <label for="set-brand-name">Website Name (Brand Name)</label>
-            <input id="set-brand-name" type="text" required maxlength="40" placeholder="Shubh Mangalam">
+            <input id="set-brand-name" type="text" required maxlength="40" placeholder="Jk.orchid">
           </div>
           <div class="adm-field">
             <label for="set-brand-tag">Tagline (optional)</label>
@@ -545,6 +545,45 @@
           <div class="adm-field">
             <label for="set-happy">Happiness Stat</label>
             <input id="set-happy" type="text" required maxlength="12">
+          </div>
+          <h2 class="adm-full">Homepage Owner Profile</h2>
+          <p class="adm-sub adm-full">These public details appear on the homepage and are separate from your admin login profile.</p>
+          <div class="adm-field">
+            <label for="set-owner-heading">Profile section title</label>
+            <input id="set-owner-heading" type="text" required maxlength="80">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-name">Owner name</label>
+            <input id="set-owner-name" type="text" required maxlength="60">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-role">Role</label>
+            <input id="set-owner-role" type="text" maxlength="60">
+          </div>
+          <div class="adm-field">
+            <label for="set-owner-degree">Education / degree</label>
+            <input id="set-owner-degree" type="text" maxlength="80">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-intro">Introduction</label>
+            <input id="set-owner-intro" type="text" maxlength="180">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-specialties">Specialties (comma-separated)</label>
+            <input id="set-owner-specialties" type="text" maxlength="500">
+            <small>Each comma-separated item appears as a specialty tag.</small>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="set-owner-photo">Profile picture</label>
+            <input id="set-owner-photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+            <small>Choose a JPEG, PNG, WebP, or GIF image (20 MB maximum).</small>
+            <div class="adm-preview owner-profile-admin-preview" id="set-owner-photo-preview" hidden></div>
+            <div class="adm-preview owner-profile-admin-preview" id="set-owner-photo-pending-preview" hidden></div>
+            <div class="adm-form-actions">
+              <button type="button" class="adm-btn adm-btn-sm" id="set-owner-photo-save" hidden>Save Profile Picture</button>
+              <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-owner-photo-cancel" hidden>Cancel</button>
+            </div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-owner-photo-clear" hidden>Remove Profile Picture</button>
           </div>
           <div class="adm-full">
             <button type="submit" class="adm-btn">Save Settings</button>

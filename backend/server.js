@@ -320,6 +320,16 @@ function mediaTypeFromFile(file) {
   return file && SAFE_MEDIA_TYPES[file.mimetype]?.category === "video" ? "video" : "image";
 }
 
+function validateUploadedImage(req, res, next) {
+  if (req.file && mediaTypeFromFile(req.file) !== "image") {
+    deleteUploadFile(`/uploads/${req.file.filename}`);
+    logSecurityEvent(req, "upload_rejected");
+    res.status(415).json({ error: "The owner profile photo must be an image." });
+    return;
+  }
+  next();
+}
+
 function aspectRatioFrom(value) {
   const allowed = new Set(["auto", "16:9", "4:3", "3:2", "1:1", "9:16"]);
   const ratio = String(value || "auto");
@@ -501,6 +511,36 @@ app.delete("/api/settings/hero-media", requireAdmin, (_req, res) => {
     heroVideoType: "",
     heroAspectRatio: "auto",
     heroObjectFit: "cover",
+  };
+  writeDb(db);
+  res.json(db.settings);
+});
+
+app.put("/api/settings/owner-photo", requireAdmin, upload.single("media"), validateUploadedMedia, validateUploadedImage, (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: "A profile photo is required." });
+    return;
+  }
+
+  const db = readDb();
+  const previousUrl = db.settings.ownerPhotoUrl;
+  db.settings = {
+    ...db.settings,
+    ownerPhotoUrl: `/uploads/${req.file.filename}`,
+    ownerPhotoId: "",
+  };
+  writeDb(db);
+  deleteUploadFile(previousUrl);
+  res.json(db.settings);
+});
+
+app.delete("/api/settings/owner-photo", requireAdmin, (_req, res) => {
+  const db = readDb();
+  deleteUploadFile(db.settings.ownerPhotoUrl);
+  db.settings = {
+    ...db.settings,
+    ownerPhotoUrl: "",
+    ownerPhotoId: "",
   };
   writeDb(db);
   res.json(db.settings);

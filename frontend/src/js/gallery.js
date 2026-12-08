@@ -2,6 +2,39 @@ import { getMediaRecord } from "./mediaDb.js";
 import { getCategories, getSettings } from "./store.js";
 import { openWhatsApp } from "./utils.js";
 
+function createActionIcon(name) {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(namespace, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "1.8");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+
+  const shapes = name === "booking"
+    ? [
+        ["rect", { x: "3", y: "5", width: "18", height: "16", rx: "2" }],
+        ["path", { d: "M8 3v4m8-4v4M3 10h18M8 15l2.5 2.5L16 12" }],
+      ]
+    : [
+        ["circle", { cx: "18", cy: "5", r: "3" }],
+        ["circle", { cx: "6", cy: "12", r: "3" }],
+        ["circle", { cx: "18", cy: "19", r: "3" }],
+        ["path", { d: "m8.7 10.5 6.6-4m-6.6 7.5 6.6 4" }],
+      ];
+
+  shapes.forEach(([tagName, attributes]) => {
+    const shape = document.createElementNS(namespace, tagName);
+    Object.entries(attributes).forEach(([attribute, value]) => shape.setAttribute(attribute, value));
+    svg.appendChild(shape);
+  });
+
+  return svg;
+}
+
 /**
  * Initialize service cards, masonry galleries, album/gallery overlays, and lightbox.
  */
@@ -19,6 +52,10 @@ export function initGallery() {
   const dpageEl = document.getElementById("dpage");
   const albumTitleEl = document.getElementById("at");
   const masonEl = document.getElementById("mason");
+  const albumItemDetailEl = document.getElementById("album-item-detail");
+  let activeAlbumCategory = null;
+  let activeAlbumItemTrigger = null;
+  let albumItemDetailHistoryEntry = false;
 
   const celebrationThemes = [
     { match: /premium/, name: "premium", colors: ["#e6c35c", "#b8861b", "#fff1c1"] },
@@ -217,7 +254,12 @@ export function initGallery() {
 
   function makeTile(container, index, title, colors, angleStep, heightBase, heightMod, opacity, mediaRef) {
     const tile = document.createElement("div");
-    tile.style.height = `${heightBase + ((index * heightMod) % 100)}px`;
+    const uniformAspectRatio = container.classList.contains("gallery-preview-grid");
+    if (uniformAspectRatio) {
+      tile.classList.add("gallery-preview-tile");
+    } else {
+      tile.style.height = `${heightBase + ((index * heightMod) % 100)}px`;
+    }
     tile.style.background = `linear-gradient(${index * angleStep}deg, ${colors[0]}, ${colors[1]})`;
     tile.style.cursor = "pointer";
     tile.style.animationDelay = `${200 + index * 50}ms`;
@@ -245,6 +287,7 @@ export function initGallery() {
 
   function fillGallery(container, count) {
     if (!categories.length) return;
+    const uniformAspectRatio = container.classList.contains("gallery-preview-grid");
     const uploadedPool = categories.flatMap((cat) =>
       (cat.items || []).map((item) => ({
         title: `${cat.title} – ${item.name}`,
@@ -262,14 +305,17 @@ export function initGallery() {
     for (let i = 0; i < count; i += 1) {
       if (i < uploadedPool.length) {
         const entry = uploadedPool[i];
-        makeTile(container, i, entry.title, entry.colors, 35, 160, 41, undefined, entry.mediaRef);
+        const mediaRef = uniformAspectRatio
+          ? { ...entry.mediaRef, aspectRatio: "4:3" }
+          : entry.mediaRef;
+        makeTile(container, i, entry.title, entry.colors, 35, 160, 41, undefined, mediaRef);
       } else {
         const cat = categories[i % categories.length];
         makeTile(container, i, cat.title, cat.colors, 35, 120, 41, undefined, {
           url: cat.coverMediaUrl,
           id: cat.coverMediaId,
           mediaType: cat.coverMediaType,
-          aspectRatio: cat.coverAspectRatio,
+          aspectRatio: uniformAspectRatio ? "4:3" : cat.coverAspectRatio,
           objectFit: cat.coverObjectFit,
         });
       }
@@ -277,14 +323,28 @@ export function initGallery() {
   }
 
   function openAlbum(cat) {
+    activeAlbumCategory = cat;
+    closeAlbumItemDetail(false);
     albumTitleEl.textContent = cat.title;
     setAlbumBackground(cat);
     masonEl.innerHTML = "";
+    const isPremiumAlbum = cat.id === "cat-premium-decorations";
+    masonEl.classList.toggle("premium-album-products", isPremiumAlbum);
     const uploaded = cat.items || [];
     if (uploaded.length) {
       uploaded.forEach((item) => {
         const card = document.createElement("article");
         card.className = "album-product-card";
+
+        const openButton = document.createElement("a");
+        openButton.href = "#album-item-detail";
+        openButton.className = "album-product-open";
+        openButton.setAttribute("aria-label", `View details for ${item.name}`);
+        openButton.addEventListener("click", (event) => {
+          event.preventDefault();
+          activeAlbumItemTrigger = openButton;
+          openAlbumItem(cat, item);
+        });
 
         const imageArea = document.createElement("div");
         imageArea.className = "album-product-image";
@@ -295,54 +355,23 @@ export function initGallery() {
           url: item.mediaUrl,
           id: item.mediaId,
           mediaType: item.mediaType,
-          aspectRatio: item.aspectRatio,
+          aspectRatio: isPremiumAlbum ? "16:9" : item.aspectRatio,
           objectFit: item.objectFit,
         });
         const categoryLabel = document.createElement("span");
         categoryLabel.className = "album-product-category";
         categoryLabel.textContent = cat.title;
         imageArea.append(mediaFrame, categoryLabel);
+        openButton.append(imageArea);
 
         const details = document.createElement("div");
         details.className = "album-product-details";
         const title = document.createElement("h3");
         title.textContent = item.name;
+        openButton.append(title);
 
-        const actions = document.createElement("div");
-        actions.className = "album-product-actions";
-        const bookButton = document.createElement("button");
-        bookButton.type = "button";
-        bookButton.className = "album-book-now";
-        bookButton.textContent = "Book Now";
-        bookButton.addEventListener("click", () => {
-          openWhatsApp(
-            getSettings().whatsapp,
-            `Hello! I'm interested in ${item.name} from ${cat.title}. Please share more details.`
-          );
-        });
-
-        const shareButton = document.createElement("button");
-        shareButton.type = "button";
-        shareButton.className = "album-share";
-        shareButton.textContent = "↗";
-        shareButton.setAttribute("aria-label", "Share");
-        shareButton.title = "Share";
-        shareButton.addEventListener("click", async () => {
-          const text = `${item.name} - ${cat.title}`;
-          if (window.navigator.share) {
-            try {
-              await window.navigator.share({ title: item.name, text });
-            } catch (error) {
-              if (error.name !== "AbortError") window.alert("Could not share this decoration.");
-            }
-          } else {
-            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
-          }
-        });
-
-        actions.append(bookButton, shareButton);
-        details.append(title, actions);
-        card.append(imageArea, details);
+        details.append(createAlbumActions(cat, item));
+        card.append(openButton, details);
         masonEl.appendChild(card);
       });
     } else {
@@ -352,6 +381,8 @@ export function initGallery() {
       masonEl.appendChild(empty);
     }
     albumEl.classList.add("open");
+    albumEl.classList.remove("showing-item-detail");
+    albumItemDetailEl.hidden = true;
     albumEl.scrollTop = 0;
     celebrateAlbumOpen(cat);
     try {
@@ -361,8 +392,101 @@ export function initGallery() {
     }
   }
 
+  function createAlbumActions(cat, item) {
+    const actions = document.createElement("div");
+    actions.className = "album-product-actions";
+
+    const bookButton = document.createElement("button");
+    bookButton.type = "button";
+    bookButton.className = "album-book-now";
+    const bookLabel = document.createElement("span");
+    bookLabel.textContent = "Book Now";
+    bookButton.append(createActionIcon("booking"), bookLabel);
+    bookButton.addEventListener("click", () => {
+      openWhatsApp(
+        getSettings().whatsapp,
+        `Hello! I'm interested in ${item.name} from ${cat.title}. Please share more details.`
+      );
+    });
+
+    const shareButton = document.createElement("button");
+    shareButton.type = "button";
+    shareButton.className = "album-share";
+    shareButton.setAttribute("aria-label", `Share ${item.name}`);
+    shareButton.title = `Share ${item.name}`;
+    shareButton.appendChild(createActionIcon("share"));
+    shareButton.addEventListener("click", async () => {
+      const text = `${item.name} - ${cat.title}`;
+      if (window.navigator.share) {
+        try {
+          await window.navigator.share({ title: item.name, text });
+        } catch (error) {
+          if (error.name !== "AbortError") window.alert("Could not share this decoration.");
+        }
+      } else {
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+      }
+    });
+
+    actions.append(bookButton, shareButton);
+    return actions;
+  }
+
+  function openAlbumItem(cat, item) {
+    clearAlbumCelebration();
+    clearAlbumBackground();
+    history.pushState(history.state, "", location.href);
+    albumItemDetailHistoryEntry = true;
+
+    const detailCard = document.createElement("article");
+    detailCard.className = "album-item-detail-card";
+
+    const image = document.createElement("div");
+    image.className = "album-item-detail-photo";
+    image.title = item.name;
+    attachMediaToElement(image, {
+      url: item.mediaUrl,
+      id: item.mediaId,
+      mediaType: item.mediaType,
+      aspectRatio: cat.id === "cat-premium-decorations" ? "16:9" : item.aspectRatio,
+      objectFit: item.objectFit,
+    });
+
+    const info = document.createElement("div");
+    info.className = "album-item-detail-info";
+    const category = document.createElement("p");
+    category.className = "album-item-detail-category";
+    category.textContent = cat.title;
+    const title = document.createElement("h2");
+    title.className = "album-item-detail-title";
+    title.id = "album-item-detail-title";
+    title.tabIndex = -1;
+    title.textContent = item.name;
+
+    info.append(category, title, createAlbumActions(cat, item));
+    detailCard.append(image, info);
+    albumItemDetailEl.replaceChildren(detailCard);
+    albumItemDetailEl.hidden = false;
+    albumEl.classList.add("showing-item-detail");
+    albumEl.scrollTop = 0;
+    title.focus();
+  }
+
+  function closeAlbumItemDetail(restoreFocus = true, useHistory = true) {
+    if (!albumEl.classList.contains("showing-item-detail")) return;
+    if (useHistory && albumItemDetailHistoryEntry) history.back();
+    albumItemDetailHistoryEntry = false;
+    albumEl.classList.remove("showing-item-detail");
+    albumItemDetailEl.hidden = true;
+    albumItemDetailEl.replaceChildren();
+    if (activeAlbumCategory) setAlbumBackground(activeAlbumCategory);
+    albumEl.scrollTop = 0;
+    if (restoreFocus && activeAlbumItemTrigger?.isConnected) activeAlbumItemTrigger.focus();
+  }
+
   function closeAlbum() {
     clearAlbumCelebration();
+    closeAlbumItemDetail(false, false);
     if (location.hash === "#albums" && history.length > 1) {
       history.back();
     } else {
@@ -372,6 +496,7 @@ export function initGallery() {
 
   function goHome() {
     clearAlbumCelebration();
+    closeAlbumItemDetail(false, false);
     albumEl.classList.remove("open");
     clearAlbumBackground();
     gpageEl.classList.remove("open");
@@ -388,6 +513,7 @@ export function initGallery() {
     const h = location.hash;
     if (h !== "#albums") {
       clearAlbumCelebration();
+      closeAlbumItemDetail(false, false);
       albumEl.classList.remove("open");
       clearAlbumBackground();
     }
@@ -424,7 +550,7 @@ export function initGallery() {
         url: cat.coverMediaUrl,
         id: cat.coverMediaId,
         mediaType: cat.coverMediaType,
-        aspectRatio: cat.coverAspectRatio,
+        aspectRatio: "16:9",
         objectFit: cat.coverObjectFit,
       });
     }
@@ -463,7 +589,9 @@ export function initGallery() {
   document.getElementById("home-decorations").addEventListener("click", goHome);
   document.querySelectorAll(".back").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (albumEl.classList.contains("open")) {
+      if (albumEl.classList.contains("showing-item-detail")) {
+        closeAlbumItemDetail();
+      } else if (albumEl.classList.contains("open")) {
         closeAlbum();
       } else if (history.length > 1) {
         history.back();
@@ -474,6 +602,12 @@ export function initGallery() {
   });
 
   window.addEventListener("hashchange", route);
+  window.addEventListener("popstate", () => {
+    if (albumEl.classList.contains("showing-item-detail")) {
+      closeAlbumItemDetail(true, false);
+    }
+    route();
+  });
   route();
 
   // Lightbox controls
@@ -492,7 +626,9 @@ export function initGallery() {
       return;
     }
     if (e.key === "Escape") {
-      if (albumEl.classList.contains("open")) {
+      if (albumEl.classList.contains("showing-item-detail")) {
+        closeAlbumItemDetail();
+      } else if (albumEl.classList.contains("open")) {
         closeAlbum();
       } else if (gpageEl.classList.contains("open")) {
         goHome();

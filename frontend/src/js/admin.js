@@ -22,7 +22,9 @@ import {
   resetReviewPrompt,
   saveSettings,
   clearHeroMedia,
+  clearOwnerPhoto,
   uploadHeroMedia,
+  uploadOwnerPhoto,
   updateCategoryCover,
   updateInquiryStatus,
 } from "./store.js";
@@ -617,7 +619,7 @@ async function mountMedia(container, mediaRef, fallbackColors, controls = false,
 
 function renderAdminIdentity() {
   const s = getSettings();
-  const brand = s.brandName || "Shubh Mangalam";
+  const brand = s.brandName || "Jk.orchid";
   const fullBrand = s.brandTag ? `${brand} ${s.brandTag}` : brand;
   const name = adminProfile?.name || s.adminName || "Admin";
 
@@ -1062,12 +1064,26 @@ function renderReviews() {
   });
 }
 
+function updateOwnerPhotoSettingsPreview() {
+  const s = getSettings();
+  const ownerPhotoPreview = document.getElementById("set-owner-photo-preview");
+  ownerPhotoPreview.replaceChildren();
+  ownerPhotoPreview.hidden = !s.ownerPhotoUrl;
+  if (s.ownerPhotoUrl) {
+    const ownerPhotoImage = document.createElement("img");
+    ownerPhotoImage.src = s.ownerPhotoUrl;
+    ownerPhotoImage.alt = `${s.ownerName || "Owner"} profile photo`;
+    ownerPhotoPreview.appendChild(ownerPhotoImage);
+  }
+  document.getElementById("set-owner-photo-clear").hidden = !s.ownerPhotoUrl;
+}
+
 function populateSettingsForm() {
   const s = getSettings();
   document.getElementById("set-site-font").value = s.siteFontFamily || "";
   document.getElementById("set-site-primary-color").value = s.sitePrimaryColor || "";
   document.getElementById("set-site-accent-color").value = s.siteAccentColor || "";
-  document.getElementById("set-brand-name").value = s.brandName || "Shubh Mangalam";
+  document.getElementById("set-brand-name").value = s.brandName || "Jk.orchid";
   document.getElementById("set-brand-tag").value = s.brandTag ?? "Decor";
   document.getElementById("set-wa").value = s.whatsapp;
   document.getElementById("set-ig").value = s.instagram;
@@ -1079,6 +1095,13 @@ function populateSettingsForm() {
   document.getElementById("set-y").value = s.statYears;
   document.getElementById("set-e").value = s.statEvents;
   document.getElementById("set-happy").value = s.statHappiness;
+  document.getElementById("set-owner-heading").value = s.ownerHeading || "";
+  document.getElementById("set-owner-name").value = s.ownerName || "";
+  document.getElementById("set-owner-role").value = s.ownerRole || "";
+  document.getElementById("set-owner-degree").value = s.ownerDegree || "";
+  document.getElementById("set-owner-intro").value = s.ownerIntro || "";
+  document.getElementById("set-owner-specialties").value = s.ownerSpecialties || "";
+  updateOwnerPhotoSettingsPreview();
   document.getElementById("set-hero-aspect").value = s.heroAspectRatio || "auto";
   document.getElementById("set-hero-fit").value = s.heroObjectFit || "cover";
   syncAspectRatioPickers();
@@ -1216,6 +1239,16 @@ function clearHeroMediaPreview() {
   document.getElementById("set-hero-video-cancel").hidden = true;
 }
 
+function clearOwnerPhotoPreview() {
+  clearPendingUpload("set-owner-photo");
+  document.getElementById("set-owner-photo").value = "";
+  const preview = document.getElementById("set-owner-photo-pending-preview");
+  preview.replaceChildren();
+  preview.hidden = true;
+  document.getElementById("set-owner-photo-save").hidden = true;
+  document.getElementById("set-owner-photo-cancel").hidden = true;
+}
+
 function isSupportedMediaFile(file) {
   return file && [
     "image/jpeg",
@@ -1262,7 +1295,7 @@ function bindEvents() {
 
   document.getElementById("adm-brand-edit-btn").addEventListener("click", () => {
     const s = getSettings();
-    brandInput.value = s.brandName || "Shubh Mangalam";
+    brandInput.value = s.brandName || "Jk.orchid";
     tagInput.value = s.brandTag ?? "Decor";
     brandView.hidden = true;
     brandForm.hidden = false;
@@ -1581,7 +1614,7 @@ function bindEvents() {
     const waDigits = document.getElementById("set-wa").value.replace(/\D/g, "");
     await saveSettings({
       ...designTheme,
-      brandName: document.getElementById("set-brand-name").value.trim() || "Shubh Mangalam",
+      brandName: document.getElementById("set-brand-name").value.trim() || "Jk.orchid",
       brandTag: document.getElementById("set-brand-tag").value.trim(),
       whatsapp: waDigits || getSettings().whatsapp,
       instagram: document.getElementById("set-ig").value.trim(),
@@ -1593,9 +1626,67 @@ function bindEvents() {
       statYears: document.getElementById("set-y").value.trim(),
       statEvents: document.getElementById("set-e").value.trim(),
       statHappiness: document.getElementById("set-happy").value.trim(),
+      ownerHeading: document.getElementById("set-owner-heading").value.trim(),
+      ownerName: document.getElementById("set-owner-name").value.trim(),
+      ownerRole: document.getElementById("set-owner-role").value.trim(),
+      ownerDegree: document.getElementById("set-owner-degree").value.trim(),
+      ownerIntro: document.getElementById("set-owner-intro").value.trim(),
+      ownerSpecialties: document.getElementById("set-owner-specialties").value.trim(),
     });
     renderAll();
     notify("Settings saved.");
+  });
+
+  document.getElementById("set-owner-photo").addEventListener("change", (e) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    clearPendingUpload("set-owner-photo");
+    const preview = document.getElementById("set-owner-photo-pending-preview");
+    preview.replaceChildren();
+    preview.hidden = true;
+    document.getElementById("set-owner-photo-save").hidden = true;
+    document.getElementById("set-owner-photo-cancel").hidden = true;
+    if (!file) return;
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!allowedTypes.includes(file.type) || file.size > 20 * 1024 * 1024) {
+      input.value = "";
+      notify("Choose a JPEG, PNG, WebP, or GIF image up to 20 MB.");
+      return;
+    }
+
+    const image = document.createElement("img");
+    image.src = setPendingPreviewUrl("set-owner-photo", file);
+    image.alt = "New owner profile photo preview";
+    preview.appendChild(image);
+    preview.hidden = false;
+    document.getElementById("set-owner-photo-save").hidden = false;
+    document.getElementById("set-owner-photo-cancel").hidden = false;
+  });
+
+  document.getElementById("set-owner-photo-save").addEventListener("click", async () => {
+    const file = getPendingUpload("set-owner-photo");
+    if (!file) return;
+    try {
+      await uploadOwnerPhoto(file);
+      clearOwnerPhotoPreview();
+      updateOwnerPhotoSettingsPreview();
+      notify("Owner profile picture saved.");
+    } catch (error) {
+      notify(`Could not upload profile picture: ${error.message}`);
+    }
+  });
+
+  document.getElementById("set-owner-photo-cancel").addEventListener("click", clearOwnerPhotoPreview);
+
+  document.getElementById("set-owner-photo-clear").addEventListener("click", async () => {
+    try {
+      await clearOwnerPhoto();
+      updateOwnerPhotoSettingsPreview();
+      notify("Owner profile picture removed.");
+    } catch (error) {
+      notify(`Could not remove profile picture: ${error.message}`);
+    }
   });
 
   document.getElementById("set-hero-video").addEventListener("change", (e) => {

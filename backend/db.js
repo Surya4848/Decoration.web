@@ -43,7 +43,7 @@ export const DEFAULT_REVIEWS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  brandName: "Shubh Mangalam",
+  brandName: "Jk.orchid",
   brandTag: "Decor",
   adminName: "Admin",
   whatsapp: "919000000000",
@@ -63,6 +63,14 @@ export const DEFAULT_SETTINGS = {
   statYears: "20+",
   statEvents: "1500+",
   statHappiness: "100%",
+  ownerHeading: "The Person Behind Your Celebrations",
+  ownerName: "Surya",
+  ownerRole: "Owner",
+  ownerDegree: "B Tech IT",
+  ownerIntro: "Thoughtful decoration for weddings and life's special celebrations.",
+  ownerSpecialties: "Weddings, Receptions, Engagements, Baby showers, Birthdays, Corporate events",
+  ownerPhotoUrl: "",
+  ownerPhotoId: "",
 };
 
 export function getDefaultDb() {

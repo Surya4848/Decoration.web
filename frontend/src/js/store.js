@@ -11,7 +11,7 @@ const KEYS = {
 };
 
 export const DEFAULT_SETTINGS = {
-  brandName: "Shubh Mangalam",
+  brandName: "Jk.orchid",
   brandTag: "Decor",
   adminName: "Admin",
   whatsapp: WHATSAPP_NUMBER,
@@ -32,6 +32,14 @@ export const DEFAULT_SETTINGS = {
   statYears: "20+",
   statEvents: "1500+",
   statHappiness: "100%",
+  ownerHeading: "The Person Behind Your Celebrations",
+  ownerName: "Surya",
+  ownerRole: "Owner",
+  ownerDegree: "B Tech IT",
+  ownerIntro: "Thoughtful decoration for weddings and life's special celebrations.",
+  ownerSpecialties: "Weddings, Receptions, Engagements, Baby showers, Birthdays, Corporate events",
+  ownerPhotoUrl: "",
+  ownerPhotoId: "",
 };
 
 let backendOnline = false;
@@ -140,7 +148,7 @@ export function isBackendOnline() {
 
 export async function hydrateStore() {
   try {
-    const res = await fetch("/api/state");
+    const res = await fetch("/api/state", { cache: "no-store" });
     if (!res.ok) throw new Error("Backend unavailable");
     const data = await res.json();
     backendOnline = true;
@@ -242,6 +250,48 @@ export async function clearHeroMedia() {
     heroAspectRatio: "auto",
     heroObjectFit: "cover",
   };
+  persistLocalMirror();
+  return state.settings;
+}
+
+export async function uploadOwnerPhoto(file) {
+  if (backendOnline) {
+    const formData = new FormData();
+    formData.append("media", file);
+    const res = await fetch("/api/settings/owner-photo", {
+      method: "PUT",
+      headers: csrfHeaders(),
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to upload the owner profile photo.");
+    state.settings = { ...DEFAULT_SETTINGS, ...data };
+    return state.settings;
+  }
+
+  const saved = await saveMediaFile(file);
+  const previousId = state.settings.ownerPhotoId;
+  state.settings = {
+    ...state.settings,
+    ownerPhotoUrl: "",
+    ownerPhotoId: saved.id,
+  };
+  persistLocalMirror();
+  if (previousId) await deleteMediaFile(previousId);
+  return state.settings;
+}
+
+export async function clearOwnerPhoto() {
+  if (backendOnline) {
+    const res = await fetch("/api/settings/owner-photo", { method: "DELETE", headers: csrfHeaders() });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to remove the owner profile photo.");
+    state.settings = { ...DEFAULT_SETTINGS, ...data };
+    return state.settings;
+  }
+
+  if (state.settings.ownerPhotoId) await deleteMediaFile(state.settings.ownerPhotoId);
+  state.settings = { ...state.settings, ownerPhotoUrl: "", ownerPhotoId: "" };
   persistLocalMirror();
   return state.settings;
 }

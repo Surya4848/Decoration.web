@@ -102,6 +102,76 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   });
   assert.equal(validAdminWrite.status, 200);
 
+  const unauthenticatedOwnerPhoto = await fetch(`${origin}/api/settings/owner-photo`, {
+    method: "PUT",
+    headers: { Origin: origin },
+  });
+  assert.equal(unauthenticatedOwnerPhoto.status, 401);
+
+  const ownerSettings = await fetch(`${origin}/api/settings`, {
+    method: "PUT",
+    headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({
+      ownerHeading: "Meet Our Owner",
+      ownerName: "Test Owner",
+      ownerRole: "Owner",
+      ownerDegree: "B Tech IT",
+      ownerIntro: "A test profile introduction.",
+      ownerSpecialties: "Weddings, Receptions",
+    }),
+  });
+  assert.equal(ownerSettings.status, 200);
+  assert.equal((await ownerSettings.json()).ownerName, "Test Owner");
+
+  const ownerPhoto = new FormData();
+  ownerPhoto.set(
+    "media",
+    new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r9sAAAAASUVORK5CYII=", "base64")], {
+      type: "image/png",
+    }),
+    "owner.png"
+  );
+  const uploadedOwnerPhoto = await fetch(`${origin}/api/settings/owner-photo`, {
+    method: "PUT",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: ownerPhoto,
+  });
+  assert.equal(uploadedOwnerPhoto.status, 200);
+  const uploadedPhotoSettings = await uploadedOwnerPhoto.json();
+  assert.match(uploadedPhotoSettings.ownerPhotoUrl, /^\/uploads\/.+\.png$/);
+
+  const ownerVideo = new FormData();
+  ownerVideo.set(
+    "media",
+    new Blob([Buffer.from("000000186674797069736f6d0000020069736f6d69736f32", "hex")], {
+      type: "video/mp4",
+    }),
+    "not-a-photo.mp4"
+  );
+  const rejectedOwnerVideo = await fetch(`${origin}/api/settings/owner-photo`, {
+    method: "PUT",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: ownerVideo,
+  });
+  assert.equal(rejectedOwnerVideo.status, 415);
+  const photoSettingsAfterRejectedVideo = await fetch(`${origin}/api/settings`);
+  assert.equal((await photoSettingsAfterRejectedVideo.json()).ownerPhotoUrl, uploadedPhotoSettings.ownerPhotoUrl);
+
+  const removedOwnerPhoto = await fetch(`${origin}/api/settings/owner-photo`, {
+    method: "DELETE",
+    headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+  });
+  assert.equal(removedOwnerPhoto.status, 200);
+  assert.equal((await removedOwnerPhoto.json()).ownerPhotoUrl, "");
+
   const fakeImage = new FormData();
   fakeImage.set("title", "Spoofed image");
   fakeImage.set("media", new Blob(["not an image"], { type: "image/png" }), "spoof.png");

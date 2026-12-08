@@ -175,7 +175,7 @@ export async function initializeAdminAuth(onAuthenticated) {
 
   try {
     const settings = await authRequest("/api/settings");
-    const brand = settings.brandName || "Shubh Mangalam";
+    const brand = settings.brandName || "Jk.orchid";
     const fullBrand = settings.brandTag ? `${brand} ${settings.brandTag}` : brand;
     document.querySelector(".adm-auth-logo").textContent = fullBrand;
     document.title = `Admin Panel – ${fullBrand}`;
