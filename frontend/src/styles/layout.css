@@ -197,6 +197,10 @@ nav.icons button {
   transition: color 0.2s, background 0.2s;
 }
 
+nav.icons a[hidden] {
+  display: none;
+}
+
 #menu {
   display: none;
   position: fixed;
@@ -697,8 +701,10 @@ footer {
 }
 
 .footer-logo {
+  display: block;
   margin-bottom: 4px;
   font-size: 1.6rem;
+  text-align: left;
 }
 
 footer a {
@@ -709,9 +715,20 @@ footer a {
   font-size: 1.05rem;
 }
 
+footer .footer-policy-links a {
+  display: block;
+  text-align: center;
+}
+
+.footer-policy-links {
+  margin-top: 10px;
+  text-align: center;
+}
+
 footer p {
   margin-top: 10px;
   font-size: 0.9rem;
+  text-align: center;
 }
 
 #splash {
@@ -750,6 +767,23 @@ footer p {
   overflow-y: auto;
   padding-top: env(safe-area-inset-top, 0px);
   isolation: isolate;
+}
+
+#album,
+#gpage,
+#dpage {
+  scrollbar-width: none;
+}
+
+#album::-webkit-scrollbar,
+#gpage::-webkit-scrollbar,
+#dpage::-webkit-scrollbar {
+  display: none;
+}
+
+#album .album-page-footer {
+  position: relative;
+  z-index: 1;
 }
 
 #album-background {

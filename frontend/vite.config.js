@@ -9,6 +9,7 @@ const securityHeaders = {
     "frame-ancestors 'none'",
     "form-action 'self'",
     "script-src 'self'",
+    "frame-src 'self' https://www.openstreetmap.org",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",

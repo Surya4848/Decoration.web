@@ -6,11 +6,46 @@ import { getMediaRecord } from "./mediaDb.js";
 import { initReviews } from "./reviews.js";
 import { getSettings, hydrateStore } from "./store.js";
 import { applyDesignTheme } from "./theme.js";
+import { getSafeWebUrl, normalizeWhatsAppUrl } from "./utils.js";
 import { initWidgets } from "./widget.js";
 
 function aspectRatioCss(value) {
   const allowed = new Set(["16:9", "4:3", "3:2", "1:1", "9:16"]);
   return allowed.has(value) ? value.replace(":", " / ") : "";
+}
+
+function applyLocationSettings(settings) {
+  const section = document.getElementById("location-section");
+  const latitude = Number(settings.locationLat);
+  const longitude = Number(settings.locationLng);
+  const hasCoordinates = String(settings.locationLat).trim() !== ""
+    && String(settings.locationLng).trim() !== ""
+    && Number.isFinite(latitude)
+    && Number.isFinite(longitude)
+    && latitude >= -85.0511
+    && latitude <= 85.0511
+    && longitude >= -180
+    && longitude <= 180;
+
+  section.hidden = !hasCoordinates;
+  if (!hasCoordinates) return;
+
+  const address = settings.locationAddress.trim();
+  const bbox = [
+    Math.max(-180, longitude - 0.02),
+    Math.max(-85.0511, latitude - 0.01),
+    Math.min(180, longitude + 0.02),
+    Math.min(85.0511, latitude + 0.01),
+  ].join(",");
+  const mapUrl = new URL("https://www.openstreetmap.org/export/embed.html");
+  mapUrl.searchParams.set("bbox", bbox);
+  mapUrl.searchParams.set("layer", "mapnik");
+  mapUrl.searchParams.set("marker", `${latitude},${longitude}`);
+
+  document.getElementById("location-address").textContent = address || "Jk.orchid Decor";
+  document.getElementById("location-map").src = mapUrl.toString();
+  document.getElementById("location-map-link").href =
+    `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
 }
 
 async function applySettings() {
@@ -47,11 +82,14 @@ async function applySettings() {
       "We specialize in creating unforgettable moments for weddings, receptions, engagements, baby showers, birthdays and corporate events.";
   }
 
-  const footerLogo = document.querySelector("footer .logo");
-  if (footerLogo) footerLogo.textContent = fullBrand;
+  document.querySelectorAll("footer .logo").forEach((footerLogo) => {
+    footerLogo.textContent = fullBrand;
+  });
 
-  const footerCopy = document.querySelector("footer p");
-  if (footerCopy) footerCopy.textContent = `© 2026 ${fullBrand}. All rights reserved.`;
+  document.querySelectorAll("footer p").forEach((footerCopy) => {
+    footerCopy.textContent = `© 2026 ${fullBrand}. All rights reserved.`;
+  });
+  applyLocationSettings(s);
 
   const rvPill = document.querySelector("#rv .pill");
   if (rvPill) {
@@ -180,25 +218,35 @@ async function applySettings() {
   if (statBold[2]) statBold[2].textContent = s.statHappiness;
 
   const cleanPhone1 = s.phone1.replace(/[^\d+]/g, "");
-  const cleanPhone2 = s.phone2.replace(/[^\d+]/g, "");
   document.querySelectorAll('a[aria-label="Call"]').forEach((el) => {
     el.href = `tel:${cleanPhone1}`;
   });
-  const footerPhones = document.querySelectorAll('footer a[href^="tel:"]');
-  if (footerPhones[0]) {
-    footerPhones[0].href = `tel:${cleanPhone1}`;
-    footerPhones[0].textContent = s.phone1;
-  }
-  if (footerPhones[1]) {
-    footerPhones[1].href = `tel:${cleanPhone2}`;
-    footerPhones[1].textContent = s.phone2;
-  }
-
   const ig = document.querySelector('a[aria-label="Instagram"]');
   if (ig && s.instagram) ig.href = s.instagram;
 
+  const facebook = document.querySelector('a[aria-label="Facebook"]');
+  if (facebook) {
+    const facebookUrl = getSafeWebUrl(s.facebook);
+    facebook.hidden = !facebookUrl;
+    if (facebookUrl) facebook.href = facebookUrl;
+    else facebook.removeAttribute("href");
+  }
+
+  const gmail = String(s.gmail || "").trim();
+  const gmailLink = document.querySelector('a[aria-label="Gmail"]');
+  if (gmailLink) {
+    const validGmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gmail);
+    gmailLink.hidden = !validGmail;
+    if (validGmail) {
+      gmailLink.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(gmail)}`;
+    } else {
+      gmailLink.removeAttribute("href");
+    }
+  }
+
   const waFloat = document.querySelector('a[aria-label="WhatsApp"]');
-  if (waFloat && s.whatsapp) waFloat.href = `https://wa.me/${s.whatsapp}`;
+  const whatsAppUrl = normalizeWhatsAppUrl(s.whatsappUrl, s.whatsapp);
+  if (waFloat && whatsAppUrl) waFloat.href = whatsAppUrl;
 
   return heroMediaInfo;
 }

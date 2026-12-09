@@ -42,7 +42,9 @@
     </nav>
     <nav class="icons" aria-label="Quick contact links">
       <a href="tel:+919000000000" aria-label="Call">&#9742;</a>
+      <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Facebook" hidden><span aria-hidden="true">f</span></a>
       <a href="https://instagram.com/" target="_blank" rel="noopener noreferrer" aria-label="Instagram">&#9737;</a>
+      <a href="#" target="_blank" rel="noopener noreferrer" aria-label="Gmail" hidden>&#9993;</a>
       <button id="burger" type="button" aria-label="Menu" aria-expanded="false">&#9776;</button>
     </nav>
   </header>
@@ -165,11 +167,30 @@
     </section>
   </main>
 
-  <footer>
+  <section id="location-section" class="location-section" aria-labelledby="location-title" hidden>
+    <h2 id="location-title">Our Location</h2>
+    <div class="bar" aria-hidden="true"></div>
+    <div class="location-content">
+      <div class="location-details">
+        <p id="location-address"></p>
+        <a id="location-map-link" class="btn" href="https://www.openstreetmap.org/" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap</a>
+      </div>
+      <iframe
+        id="location-map"
+        title="Map showing our business location"
+        loading="lazy"
+        referrerpolicy="no-referrer"
+      ></iframe>
+    </div>
+  </section>
+
+  <footer aria-label="Home footer">
     <div class="logo gold footer-logo">Jk.orchid Decor</div>
-    <a href="tel:+919000000000">+91&nbsp;90000&nbsp;00000</a>
-    <a href="tel:+919000000001">+91&nbsp;90000&nbsp;00001</a>
     <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
+    <nav class="footer-policy-links" aria-label="Home legal policies">
+      <a href="./terms.html">Terms &amp; Conditions</a>
+      <a href="./privacy.html">Privacy Policy</a>
+    </nav>
   </footer>
 
   <div class="float">
@@ -283,6 +304,14 @@
     <div class="bar"></div>
     <nav id="gallery-categories" class="gallery-categories" aria-label="Filter gallery by category"></nav>
     <div class="mason" id="gal2"></div>
+    <footer aria-label="Gallery footer">
+      <div class="logo gold footer-logo">Jk.orchid Decor</div>
+      <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
+      <nav class="footer-policy-links" aria-label="Gallery legal policies">
+        <a href="./terms.html">Terms &amp; Conditions</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </nav>
+    </footer>
   </div>
 
   <div id="dpage">
@@ -296,6 +325,14 @@
     <h2 style="margin-top:16px">Our Decorations</h2>
     <div class="bar"></div>
     <div class="grid" id="cards-all"></div>
+    <footer aria-label="Decorations footer">
+      <div class="logo gold footer-logo">Jk.orchid Decor</div>
+      <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
+      <nav class="footer-policy-links" aria-label="Decorations legal policies">
+        <a href="./terms.html">Terms &amp; Conditions</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </nav>
+    </footer>
   </div>
 
   <div id="album">
@@ -312,6 +349,14 @@
     <div class="bar" id="album-bar"></div>
     <div class="album-products" id="mason"></div>
     <section class="album-item-detail" id="album-item-detail" aria-labelledby="album-item-detail-title" hidden></section>
+    <footer class="album-page-footer" aria-label="Album footer">
+      <div class="logo gold footer-logo">Jk.orchid Decor</div>
+      <p>© 2026 Jk.orchid Decor. All rights reserved.</p>
+      <nav class="footer-policy-links" aria-label="Album legal policies">
+        <a href="./terms.html">Terms &amp; Conditions</a>
+        <a href="./privacy.html">Privacy Policy</a>
+      </nav>
+    </footer>
   </div>
 
   <script type="module" src="./src/js/main.js"></script>

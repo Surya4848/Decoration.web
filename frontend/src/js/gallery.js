@@ -116,10 +116,14 @@ export function initGallery() {
   const lbDescription = document.getElementById("lbdescription");
   const lbCap = document.getElementById("lbcap");
   const lbEnquire = document.getElementById("lbenquire");
+  const lbHomeParent = lb.parentElement;
+  const lbHomeNextSibling = lb.nextSibling;
   let lbItems = [];
   let lbIndex = 0;
   let lbTrigger = null;
   let lbTransitionTimer = null;
+  let galleryHelixStage = null;
+  let isHelixLightboxOpen = false;
   let albumBackgroundRequest = 0;
   let celebrationTimer = null;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -278,6 +282,19 @@ export function initGallery() {
     lbTrigger = null;
     lbItems = [];
     lbIndex = 0;
+    if (isHelixLightboxOpen) {
+      isHelixLightboxOpen = false;
+      const restoreAfterClose = (event) => {
+        if (event.target !== lb || event.propertyName !== "opacity" || lb.classList.contains("open")) return;
+        lb.removeEventListener("transitionend", restoreAfterClose);
+        lb.classList.remove("gallery-helix-lightbox");
+        if (lbHomeParent) {
+          lbHomeParent.insertBefore(lb, lbHomeNextSibling?.parentNode === lbHomeParent ? lbHomeNextSibling : null);
+        }
+      };
+      lb.addEventListener("transitionend", restoreAfterClose);
+      galleryHelixStage?.dispatchEvent(new window.Event("galleryhelixresume"));
+    }
   }
 
   function renderMediaInto(el, url, mediaType, fitMode = "cover", mediaRef = {}) {
@@ -343,6 +360,7 @@ export function initGallery() {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "gallery-tile";
+    tile.dataset.galleryItem = "true";
     const uniformAspectRatio = container.classList.contains("gallery-preview-grid");
     if (uniformAspectRatio) {
       tile.classList.add("gallery-preview-tile");
@@ -749,6 +767,44 @@ export function initGallery() {
   });
   renderGalleryFilters();
   renderEventGallery();
+  const galleryLightboxItems = Array.from(gal2El.querySelectorAll(".gallery-tile"));
+  if (!galleryLightboxItems.length) {
+    categories.forEach((cat) => {
+      const tile = document.createElement("button");
+      tile.dataset.title = cat.title;
+      tile.dataset.category = cat.title;
+      tile.style.background = `linear-gradient(135deg, ${cat.colors[0]}, ${cat.colors[1]})`;
+      galleryLightboxItems.push(tile);
+    });
+  }
+  const helixStage = galEl.closest(".gallery-helix-stage");
+  if (helixStage) {
+    galleryHelixStage = helixStage;
+    const helixItems = galleryLightboxItems.map((tile, index) => ({
+      title: tile.dataset.title,
+      category: tile.dataset.category,
+      colors: galleryEntries[index]?.colors || categories[index % categories.length]?.colors,
+      tile,
+    }));
+    import("./helix3d.js")
+      .then(({ mountGalleryHelix }) => {
+        const mounted = mountGalleryHelix(helixStage, helixItems, (_item, index) => {
+          isHelixLightboxOpen = true;
+          helixStage.appendChild(lb);
+          lb.classList.add("gallery-helix-lightbox");
+          const trigger = helixStage.closest("#gallery-preview")?.querySelector(".gallery-copy .btn");
+          openLightbox(galleryLightboxItems, index, trigger);
+        });
+        if (!mounted) {
+          helixStage.classList.add("is-fallback");
+          galEl.classList.add("is-fallback");
+        }
+      })
+      .catch(() => {
+        helixStage.classList.add("is-fallback");
+        galEl.classList.add("is-fallback");
+      });
+  }
 
   const cardObserver = new IntersectionObserver(
     (entries) => {
@@ -806,6 +862,16 @@ export function initGallery() {
   lb.addEventListener("click", (e) => {
     if (e.target === lb) closeLightbox();
   });
+  document.addEventListener("click", (e) => {
+    if (
+      isHelixLightboxOpen
+      && e.target instanceof window.Element
+      && !lb.contains(e.target)
+      && !e.target.closest(".gallery-helix-canvas")
+    ) {
+      closeLightbox();
+    }
+  }, true);
 
   document.addEventListener("keydown", (e) => {
     if (lb.classList.contains("open")) {
@@ -830,6 +896,12 @@ export function initGallery() {
           e.preventDefault();
           first.focus();
         }
+      } else if (
+        isHelixLightboxOpen
+        && ["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(e.key)
+      ) {
+        e.preventDefault();
+        closeLightbox();
       }
       return;
     }
@@ -847,17 +919,27 @@ export function initGallery() {
   });
 
   let touchStartX = 0;
+  let touchStartY = 0;
   lb.addEventListener(
     "touchstart",
     (e) => {
       touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
     },
     { passive: true }
   );
   lb.addEventListener("touchend", (e) => {
     const dx = e.changedTouches[0].clientX - touchStartX;
+    const dy = e.changedTouches[0].clientY - touchStartY;
+    if (isHelixLightboxOpen && Math.abs(dy) > 50 && Math.abs(dy) > Math.abs(dx)) {
+      closeLightbox();
+      return;
+    }
     if (Math.abs(dx) > 50) {
       stepLightbox(dx < 0 ? 1 : -1);
     }
   });
+  lb.addEventListener("wheel", (e) => {
+    if (isHelixLightboxOpen && Math.abs(e.deltaY) > 10) closeLightbox();
+  }, { passive: true });
 }

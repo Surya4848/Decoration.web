@@ -3,6 +3,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  #dpage #cards-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .owner-profile-card {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -221,12 +225,15 @@
 
 @media (max-width: 767px) {
   #gallery-preview .gallery-showcase {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
     min-height: 0;
   }
 
   #gallery-preview .gallery-copy {
+    width: 100%;
     max-width: 100%;
     text-align: center;
   }
@@ -244,6 +251,9 @@
   }
 
   #gallery-preview .gallery-helix-stage {
+    width: 100%;
+    max-width: 640px;
+    margin-inline: auto;
     min-height: 300px;
     perspective: 800px;
   }
@@ -254,7 +264,19 @@
 
   #gallery-preview .gallery-helix .gallery-preview-tile {
     width: clamp(112px, 34vw, 150px);
-    transform: translate(-50%, -50%) rotateY(var(--helix-angle)) translateZ(clamp(120px, 38vw, 165px)) translateY(var(--helix-y));
+  }
+
+  .location-content {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .location-details {
+    justify-items: center;
+    text-align: center;
+  }
+
+  #location-map {
+    min-height: 260px;
   }
 }
 

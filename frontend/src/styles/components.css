@@ -399,22 +399,44 @@
   width: 100%;
   height: 330px;
   padding: 0;
+  columns: unset;
   transform-style: preserve-3d;
-  animation: galleryHelixTurn 34s linear infinite;
+}
+
+#gallery-preview .gallery-helix-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline-offset: -4px;
 }
 
 #gallery-preview .gallery-helix .gallery-preview-tile {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: clamp(128px, 17vw, 190px);
-  aspect-ratio: 4 / 3;
+  display: none;
+}
+
+#gallery-preview .gallery-helix.is-fallback {
+  display: grid;
+  height: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--content-gap);
+}
+
+#gallery-preview .gallery-helix-stage.is-fallback {
+  min-height: 0;
+  overflow: visible;
+  perspective: none;
+}
+
+#gallery-preview .gallery-helix.is-fallback .gallery-preview-tile {
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   margin: 0;
   border: 2px solid rgba(255, 250, 240, 0.9);
   border-radius: 14px;
-  box-shadow: 0 14px 34px rgba(34, 20, 8, 0.28);
-  backface-visibility: hidden;
-  transform: translate(-50%, -50%) rotateY(var(--helix-angle)) translateZ(clamp(150px, 20vw, 230px)) translateY(var(--helix-y));
+  box-shadow: 0 14px 34px rgba(34, 20, 8, 0.18);
+  animation: none;
 }
 
 #gallery-preview .gallery-helix .gallery-preview-tile img,
@@ -422,18 +444,10 @@
   height: 100%;
 }
 
-@keyframes galleryHelixTurn {
-  from {
-    transform: rotateY(0deg);
+@media (prefers-reduced-motion: reduce) {
+  #gallery-preview .gallery-helix-stage {
+    perspective: none;
   }
-  to {
-    transform: rotateY(360deg);
-  }
-}
-
-#gallery-preview .gallery-helix-stage:hover .gallery-helix,
-#gallery-preview .gallery-helix-stage:focus-within .gallery-helix {
-  animation-play-state: paused;
 }
 
 #gpage .mason,
@@ -1105,6 +1119,17 @@ body.intro-revealed .catw {
   height: 100%;
   object-fit: cover;
   transition: transform 0.65s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+/* The WebGL canvas replaces the CSS helix while its gallery tiles remain accessible. */
+#gallery-preview .gallery-helix-stage .gallery-helix-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
 }
 
 .gallery-tile-caption {
@@ -1965,4 +1990,81 @@ footer {
     transform: translateY(-3px);
     box-shadow: 0 18px 42px rgba(115, 52, 72, 0.4);
   }
+}
+
+#gallery-preview .gallery-helix-stage.is-webgl {
+  perspective: none;
+}
+
+#gallery-preview .gallery-helix-stage.is-webgl .gallery-helix {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  animation: none;
+  transform: none;
+}
+
+#gallery-preview .gallery-helix-stage.is-webgl .gallery-helix .gallery-preview-tile {
+  position: static;
+  width: 1px;
+  height: 1px;
+  transform: none;
+  box-shadow: none;
+}
+
+#lb.gallery-helix-lightbox {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+#lb.gallery-helix-lightbox .lbpic {
+  width: min(76%, 420px);
+  height: min(64%, 230px);
+  border-radius: 14px;
+}
+
+.location-section {
+  display: grid;
+  gap: var(--content-gap);
+}
+
+#location-section[hidden] {
+  display: none;
+}
+
+.location-content {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.3fr);
+  align-items: center;
+  gap: clamp(18px, 4vw, 40px);
+}
+
+.location-details {
+  display: grid;
+  justify-items: start;
+  gap: 18px;
+}
+
+#location-address {
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+#location-map {
+  display: block;
+  width: 100%;
+  min-height: 300px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  box-shadow: var(--shadow);
 }

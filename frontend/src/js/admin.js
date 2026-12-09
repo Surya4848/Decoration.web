@@ -1,3 +1,5 @@
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { getMediaRecord } from "./mediaDb.js";
 import {
   addCategoryItem,
@@ -33,7 +35,7 @@ import {
   logoutAdmin,
   updateAdminProfile,
 } from "./adminAuth.js";
-import { openWhatsApp } from "./utils.js";
+import { getSafeWebUrl, openWhatsApp, parseWhatsAppUrl } from "./utils.js";
 import {
   applyDesignTheme,
   loadGoogleFont,
@@ -49,9 +51,12 @@ const menuBtn = document.getElementById("adm-menu-toggle");
 
 let toastTimer = null;
 let activeTab = "overview";
+let activeSettingsSection = "owner";
 let activeCategoryId = null;
 let adminProfile = null;
 let pendingProfileLogoDataUrl;
+let locationMap = null;
+let locationMarker = null;
 const pendingPreviewUrls = new Map();
 const autoCroppedUploadFiles = new Map();
 const manuallyCroppedUploadFiles = new Map();
@@ -680,10 +685,30 @@ function switchTab(tabId) {
   document.querySelectorAll(".adm-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `tab-${tabId}`);
   });
+  if (tabId === "settings" && activeSettingsSection === "location") initializeLocationPicker();
   renderCategoryMenu();
   if (!isDesktop()) {
     closeMobileDrawer();
   }
+}
+
+function switchSettingsSection(sectionId, focusButton = false) {
+  const buttons = Array.from(document.querySelectorAll("[data-settings-tab]"));
+  const activeButton = buttons.find((button) => button.dataset.settingsTab === sectionId);
+  if (!activeButton) return;
+
+  activeSettingsSection = sectionId;
+  buttons.forEach((button) => {
+    const active = button === activeButton;
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
+  });
+  document.querySelectorAll(".adm-settings-section").forEach((section) => {
+    section.hidden = section.dataset.settingsPanel !== sectionId;
+  });
+
+  if (sectionId === "location" && activeTab === "settings") initializeLocationPicker();
+  if (focusButton) activeButton.focus();
 }
 
 function openCategoryDetail(categoryId) {
@@ -1078,6 +1103,79 @@ function updateOwnerPhotoSettingsPreview() {
   document.getElementById("set-owner-photo-clear").hidden = !s.ownerPhotoUrl;
 }
 
+function getLocationCoordinatesFromForm() {
+  const latitudeValue = document.getElementById("set-location-lat").value.trim();
+  const longitudeValue = document.getElementById("set-location-lng").value.trim();
+  if (!latitudeValue || !longitudeValue) return null;
+
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  if (
+    !Number.isFinite(latitude)
+    || !Number.isFinite(longitude)
+    || latitude < -85.0511
+    || latitude > 85.0511
+    || longitude < -180
+    || longitude > 180
+  ) {
+    return null;
+  }
+  return [latitude, longitude];
+}
+
+function syncLocationMap() {
+  if (!locationMap) return;
+  const coordinates = getLocationCoordinatesFromForm();
+  if (!coordinates) {
+    locationMarker?.remove();
+    locationMarker = null;
+    locationMap.setView([20.5937, 78.9629], 5);
+    return;
+  }
+
+  if (locationMarker) {
+    locationMarker.setLatLng(coordinates);
+  } else {
+    locationMarker = L.marker(coordinates, {
+      icon: L.divIcon({
+        className: "adm-location-pin",
+        html: "<span aria-hidden=\"true\"></span>",
+        iconSize: [22, 22],
+        iconAnchor: [11, 20],
+      }),
+    }).addTo(locationMap);
+  }
+  locationMap.setView(coordinates, 15);
+}
+
+function initializeLocationPicker() {
+  if (!locationMap) {
+    locationMap = L.map("set-location-map", { scrollWheelZoom: false }).setView([20.5937, 78.9629], 5);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    }).addTo(locationMap);
+    locationMap.on("click", (event) => {
+      document.getElementById("set-location-lat").value = event.latlng.lat.toFixed(6);
+      document.getElementById("set-location-lng").value = event.latlng.lng.toFixed(6);
+      syncLocationMap();
+    });
+  }
+  syncLocationMap();
+  window.requestAnimationFrame(() => locationMap?.invalidateSize());
+}
+
+function getOptionalWebUrl(inputId, label) {
+  const input = document.getElementById(inputId);
+  const value = input.value.trim();
+  if (!value) return "";
+  const url = getSafeWebUrl(value);
+  if (url) return url;
+  notify(`${label} must be a valid HTTP or HTTPS URL.`);
+  input.focus();
+  return null;
+}
+
 function populateSettingsForm() {
   const s = getSettings();
   document.getElementById("set-site-font").value = s.siteFontFamily || "";
@@ -1085,10 +1183,12 @@ function populateSettingsForm() {
   document.getElementById("set-site-accent-color").value = s.siteAccentColor || "";
   document.getElementById("set-brand-name").value = s.brandName || "Jk.orchid";
   document.getElementById("set-brand-tag").value = s.brandTag ?? "Decor";
-  document.getElementById("set-wa").value = s.whatsapp;
+  document.getElementById("set-wa").value =
+    parseWhatsAppUrl(s.whatsappUrl)?.url || `https://wa.me/${String(s.whatsapp).replace(/\D/g, "")}`;
+  document.getElementById("set-facebook").value = s.facebook || "";
   document.getElementById("set-ig").value = s.instagram;
+  document.getElementById("set-gmail").value = s.gmail || "";
   document.getElementById("set-p1").value = s.phone1;
-  document.getElementById("set-p2").value = s.phone2;
   document.getElementById("set-ht").value = s.heroTitle;
   document.getElementById("set-hs").value = s.heroSubtitle;
   document.getElementById("set-cta").value = s.heroCta;
@@ -1101,6 +1201,10 @@ function populateSettingsForm() {
   document.getElementById("set-owner-degree").value = s.ownerDegree || "";
   document.getElementById("set-owner-intro").value = s.ownerIntro || "";
   document.getElementById("set-owner-specialties").value = s.ownerSpecialties || "";
+  document.getElementById("set-location-address").value = s.locationAddress || "";
+  document.getElementById("set-location-lat").value = s.locationLat ?? "";
+  document.getElementById("set-location-lng").value = s.locationLng ?? "";
+  syncLocationMap();
   updateOwnerPhotoSettingsPreview();
   document.getElementById("set-hero-aspect").value = s.heroAspectRatio || "auto";
   document.getElementById("set-hero-fit").value = s.heroObjectFit || "cover";
@@ -1322,6 +1426,27 @@ function bindEvents() {
   document.getElementById("adm-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-tab]");
     if (btn) switchTab(btn.dataset.tab);
+  });
+
+  const settingsTabs = document.getElementById("settings-subnav");
+  settingsTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-settings-tab]");
+    if (btn) switchSettingsSection(btn.dataset.settingsTab);
+  });
+  settingsTabs.addEventListener("keydown", (e) => {
+    const buttons = Array.from(settingsTabs.querySelectorAll("[data-settings-tab]"));
+    const currentIndex = buttons.indexOf(document.activeElement);
+    if (currentIndex < 0) return;
+
+    let nextIndex = currentIndex;
+    if (e.key === "ArrowRight") nextIndex = (currentIndex + 1) % buttons.length;
+    else if (e.key === "ArrowLeft") nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = buttons.length - 1;
+    else return;
+
+    e.preventDefault();
+    switchSettingsSection(buttons[nextIndex].dataset.settingsTab, true);
   });
 
   document.querySelector(".adm-profile-nav").addEventListener("click", () => switchTab("profile"));
@@ -1607,35 +1732,99 @@ function bindEvents() {
   });
 
   // Settings
-  document.getElementById("set-form").addEventListener("submit", async (e) => {
+  const settingsForm = document.getElementById("set-form");
+  settingsForm.addEventListener("invalid", (e) => {
+    const section = e.target.closest(".adm-settings-section");
+    if (section) switchSettingsSection(section.dataset.settingsPanel);
+  }, true);
+  const settingsSaveButton = settingsForm.querySelector('button[type="submit"]');
+  const defaultSaveLabel = settingsSaveButton.textContent;
+  let settingsSaveFeedbackTimer = null;
+  const resetSettingsSaveButton = () => {
+    settingsSaveButton.textContent = defaultSaveLabel;
+    settingsSaveButton.removeAttribute("data-save-state");
+  };
+  const scheduleSettingsSaveReset = () => {
+    clearTimeout(settingsSaveFeedbackTimer);
+    settingsSaveFeedbackTimer = setTimeout(resetSettingsSaveButton, 2200);
+  };
+  settingsForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const designTheme = getDesignThemeFormValues();
     if (!designTheme) return;
-    const waDigits = document.getElementById("set-wa").value.replace(/\D/g, "");
-    await saveSettings({
-      ...designTheme,
-      brandName: document.getElementById("set-brand-name").value.trim() || "Jk.orchid",
-      brandTag: document.getElementById("set-brand-tag").value.trim(),
-      whatsapp: waDigits || getSettings().whatsapp,
-      instagram: document.getElementById("set-ig").value.trim(),
-      phone1: document.getElementById("set-p1").value.trim(),
-      phone2: document.getElementById("set-p2").value.trim(),
-      heroTitle: document.getElementById("set-ht").value.trim(),
-      heroSubtitle: document.getElementById("set-hs").value.trim(),
-      heroCta: document.getElementById("set-cta").value.trim(),
-      statYears: document.getElementById("set-y").value.trim(),
-      statEvents: document.getElementById("set-e").value.trim(),
-      statHappiness: document.getElementById("set-happy").value.trim(),
-      ownerHeading: document.getElementById("set-owner-heading").value.trim(),
-      ownerName: document.getElementById("set-owner-name").value.trim(),
-      ownerRole: document.getElementById("set-owner-role").value.trim(),
-      ownerDegree: document.getElementById("set-owner-degree").value.trim(),
-      ownerIntro: document.getElementById("set-owner-intro").value.trim(),
-      ownerSpecialties: document.getElementById("set-owner-specialties").value.trim(),
-    });
+    const whatsappContact = parseWhatsAppUrl(document.getElementById("set-wa").value.trim());
+    if (!whatsappContact) {
+      notify("Enter a WhatsApp chat URL such as https://wa.me/919000000000.");
+      document.getElementById("set-wa").focus();
+      return;
+    }
+    const facebookUrl = getOptionalWebUrl("set-facebook", "Facebook URL");
+    if (facebookUrl === null) return;
+    const locationAddress = document.getElementById("set-location-address").value.trim();
+    const locationLat = document.getElementById("set-location-lat").value.trim();
+    const locationLng = document.getElementById("set-location-lng").value.trim();
+    const hasLocationCoordinates = Boolean(locationLat || locationLng);
+    if (hasLocationCoordinates && (!locationLat || !locationLng || !getLocationCoordinatesFromForm())) {
+      notify("Choose a valid map location or clear both coordinates.");
+      return;
+    }
+    clearTimeout(settingsSaveFeedbackTimer);
+    settingsSaveButton.disabled = true;
+    settingsSaveButton.setAttribute("aria-busy", "true");
+    settingsSaveButton.dataset.saveState = "saving";
+    settingsSaveButton.textContent = "Saving...";
+    try {
+      await saveSettings({
+        ...designTheme,
+        brandName: document.getElementById("set-brand-name").value.trim() || "Jk.orchid",
+        brandTag: document.getElementById("set-brand-tag").value.trim(),
+        whatsapp: whatsappContact.phone,
+        whatsappUrl: whatsappContact.url,
+        facebook: facebookUrl,
+        instagram: document.getElementById("set-ig").value.trim(),
+        gmail: document.getElementById("set-gmail").value.trim(),
+        phone1: document.getElementById("set-p1").value.trim(),
+        heroTitle: document.getElementById("set-ht").value.trim(),
+        heroSubtitle: document.getElementById("set-hs").value.trim(),
+        heroCta: document.getElementById("set-cta").value.trim(),
+        statYears: document.getElementById("set-y").value.trim(),
+        statEvents: document.getElementById("set-e").value.trim(),
+        statHappiness: document.getElementById("set-happy").value.trim(),
+        ownerHeading: document.getElementById("set-owner-heading").value.trim(),
+        ownerName: document.getElementById("set-owner-name").value.trim(),
+        ownerRole: document.getElementById("set-owner-role").value.trim(),
+        ownerDegree: document.getElementById("set-owner-degree").value.trim(),
+        ownerIntro: document.getElementById("set-owner-intro").value.trim(),
+        ownerSpecialties: document.getElementById("set-owner-specialties").value.trim(),
+        locationAddress,
+        locationLat,
+        locationLng,
+      });
+    } catch (error) {
+      settingsSaveButton.disabled = false;
+      settingsSaveButton.removeAttribute("aria-busy");
+      settingsSaveButton.dataset.saveState = "error";
+      settingsSaveButton.textContent = "Save failed";
+      notify(`Could not save settings: ${error.message}`);
+      scheduleSettingsSaveReset();
+      return;
+    }
     renderAll();
+    settingsSaveButton.disabled = false;
+    settingsSaveButton.removeAttribute("aria-busy");
+    settingsSaveButton.dataset.saveState = "success";
+    settingsSaveButton.textContent = "Saved ✓";
     notify("Settings saved.");
+    scheduleSettingsSaveReset();
   });
+  document.getElementById("set-location-clear").addEventListener("click", () => {
+    document.getElementById("set-location-address").value = "";
+    document.getElementById("set-location-lat").value = "";
+    document.getElementById("set-location-lng").value = "";
+    syncLocationMap();
+  });
+  document.getElementById("set-location-lat").addEventListener("change", syncLocationMap);
+  document.getElementById("set-location-lng").addEventListener("change", syncLocationMap);
 
   document.getElementById("set-owner-photo").addEventListener("change", (e) => {
     const input = e.target;

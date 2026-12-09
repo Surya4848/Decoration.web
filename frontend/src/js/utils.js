@@ -47,6 +47,42 @@ export function bindNameSanitizer(el) {
   });
 }
 
+export function getSafeWebUrl(value) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value.trim());
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
+      return url.href;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+export function parseWhatsAppUrl(value) {
+  const safeUrl = getSafeWebUrl(value);
+  if (!safeUrl) return null;
+
+  const url = new URL(safeUrl);
+  if (url.protocol !== "https:") return null;
+  let phone = "";
+  if (url.hostname === "wa.me") {
+    phone = url.pathname.match(/^\/\+?(\d{8,15})\/?$/)?.[1] || "";
+  } else if (url.hostname === "api.whatsapp.com" && url.pathname.replace(/\/$/, "") === "/send") {
+    phone = (url.searchParams.get("phone") || "").replace(/\D/g, "");
+  }
+  if (!/^\d{8,15}$/.test(phone)) return null;
+  return { url: safeUrl, phone };
+}
+
+export function normalizeWhatsAppUrl(value, fallbackPhone) {
+  const parsed = parseWhatsAppUrl(value);
+  if (parsed) return parsed.url;
+  const phone = String(fallbackPhone || "").replace(/\D/g, "");
+  return phone ? `https://wa.me/${phone}` : "";
+}
+
 /**
  * Open a pre-filled WhatsApp message in a new tab.
  * @param {string} phoneNumber

@@ -436,13 +436,24 @@
         <div class="adm-head">
           <div>
             <h1 id="set-h">Site Settings &amp; Backup</h1>
-            <p class="adm-sub">Customize admin name, contact numbers, hero copy, and business stats.</p>
+            <p class="adm-sub">Use the sections below to manage owner profile, statistics, location, homepage content, brand and contact, design, and policies.</p>
           </div>
         </div>
 
         <form class="adm-card adm-form-grid" id="set-form">
-          <h2 class="adm-full">Website Font &amp; Colors</h2>
-          <p class="adm-sub adm-full">Paste a font-family value or declaration and CSS color values. Save Settings to apply them site-wide.</p>
+          <nav class="adm-settings-nav adm-full" id="settings-subnav" role="tablist" aria-label="Site settings sections">
+            <button type="button" class="adm-settings-tab" id="settings-tab-owner" role="tab" data-settings-tab="owner" aria-controls="settings-panel-owner" aria-selected="true">Owner Profile</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-statistics" role="tab" data-settings-tab="statistics" aria-controls="settings-panel-statistics" aria-selected="false" tabindex="-1">Statistics</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-location" role="tab" data-settings-tab="location" aria-controls="settings-panel-location" aria-selected="false" tabindex="-1">Location</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-homepage" role="tab" data-settings-tab="homepage" aria-controls="settings-panel-homepage" aria-selected="false" tabindex="-1">Homepage</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-contact" role="tab" data-settings-tab="contact" aria-controls="settings-panel-contact" aria-selected="false" tabindex="-1">Brand &amp; Contact</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-design" role="tab" data-settings-tab="design" aria-controls="settings-panel-design" aria-selected="false" tabindex="-1">Design</button>
+            <button type="button" class="adm-settings-tab" id="settings-tab-policies" role="tab" data-settings-tab="policies" aria-controls="settings-panel-policies" aria-selected="false" tabindex="-1">Policies</button>
+          </nav>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-design" data-settings-panel="design" role="tabpanel" aria-labelledby="settings-tab-design" hidden>
+            <h2 class="adm-full">Website Font &amp; Colors</h2>
+            <p class="adm-sub adm-full">Paste a font-family value or declaration and CSS color values. Save Settings to apply them site-wide.</p>
           <div class="adm-field adm-full">
             <label for="set-site-font">Font family</label>
             <input id="set-site-font" type="text" maxlength="140" spellcheck="false" placeholder='e.g. "Lora", Georgia, serif'>
@@ -464,6 +475,10 @@
               <span class="adm-theme-preview-accent">Sample accent</span>
             </div>
           </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-contact" data-settings-panel="contact" role="tabpanel" aria-labelledby="settings-tab-contact" hidden>
+            <h2 class="adm-full">Brand &amp; Contact</h2>
           <div class="adm-field">
             <label for="set-brand-name">Website Name (Brand Name)</label>
             <input id="set-brand-name" type="text" required maxlength="40" placeholder="Jk.orchid">
@@ -473,21 +488,40 @@
             <input id="set-brand-tag" type="text" maxlength="20" placeholder="Decor">
           </div>
           <div class="adm-field">
-            <label for="set-wa">WhatsApp Number (country code, no +)</label>
-            <input id="set-wa" type="text" required maxlength="15" placeholder="919000000000">
+            <label for="set-wa">WhatsApp URL</label>
+            <input id="set-wa" type="url" required placeholder="https://wa.me/919000000000">
+            <small>Enter a WhatsApp chat link with the business phone number.</small>
+          </div>
+          <div class="adm-field">
+            <label for="set-facebook">Facebook URL</label>
+            <input id="set-facebook" type="url" placeholder="https://facebook.com/yourpage">
           </div>
           <div class="adm-field">
             <label for="set-ig">Instagram URL</label>
             <input id="set-ig" type="url" placeholder="https://instagram.com/yourhandle">
           </div>
           <div class="adm-field">
+            <label for="set-gmail">Gmail address</label>
+            <input id="set-gmail" type="email" autocomplete="email" maxlength="254" placeholder="yourname@gmail.com">
+            <small>Customers can open a Gmail message to this address.</small>
+          </div>
+          <div class="adm-field">
             <label for="set-p1">Primary Phone</label>
             <input id="set-p1" type="text" required maxlength="20">
           </div>
-          <div class="adm-field">
-            <label for="set-p2">Secondary Phone</label>
-            <input id="set-p2" type="text" required maxlength="20">
-          </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-policies" data-settings-panel="policies" role="tabpanel" aria-labelledby="settings-tab-policies" hidden>
+            <h2 class="adm-full">Footer Policies</h2>
+            <p class="adm-sub adm-full">Open the policy pages linked in the website footer.</p>
+            <div class="adm-form-actions adm-full">
+              <a class="adm-btn adm-btn-ghost" href="./terms.html" target="_blank" rel="noopener noreferrer">View Terms &amp; Conditions</a>
+              <a class="adm-btn adm-btn-ghost" href="./privacy.html" target="_blank" rel="noopener noreferrer">View Privacy Policy</a>
+            </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-homepage" data-settings-panel="homepage" role="tabpanel" aria-labelledby="settings-tab-homepage" hidden>
+            <h2 class="adm-full">Homepage Content</h2>
           <div class="adm-field">
             <label for="set-cta">Hero Button Label</label>
             <input id="set-cta" type="text" required maxlength="40">
@@ -534,6 +568,10 @@
             </div>
             <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-hero-video-clear" hidden>Remove Background Media</button>
           </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-statistics" data-settings-panel="statistics" role="tabpanel" aria-labelledby="settings-tab-statistics" hidden>
+            <h2 class="adm-full">Homepage Statistics</h2>
           <div class="adm-field">
             <label for="set-y">Years Stat</label>
             <input id="set-y" type="text" required maxlength="12">
@@ -546,8 +584,11 @@
             <label for="set-happy">Happiness Stat</label>
             <input id="set-happy" type="text" required maxlength="12">
           </div>
-          <h2 class="adm-full">Homepage Owner Profile</h2>
-          <p class="adm-sub adm-full">These public details appear on the homepage and are separate from your admin login profile.</p>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-owner" data-settings-panel="owner" role="tabpanel" aria-labelledby="settings-tab-owner">
+            <h2 class="adm-full">Homepage Owner Profile</h2>
+            <p class="adm-sub adm-full">These public details appear on the homepage and are separate from your admin login profile.</p>
           <div class="adm-field">
             <label for="set-owner-heading">Profile section title</label>
             <input id="set-owner-heading" type="text" required maxlength="80">
@@ -585,6 +626,29 @@
             </div>
             <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-owner-photo-clear" hidden>Remove Profile Picture</button>
           </div>
+          </section>
+
+          <section class="adm-settings-section adm-full" id="settings-panel-location" data-settings-panel="location" role="tabpanel" aria-labelledby="settings-tab-location" hidden>
+            <h2 class="adm-full">Business Location</h2>
+            <p class="adm-sub adm-full">Click the map to place the location marker, or enter coordinates. Save Settings to show this map on the website.</p>
+          <div class="adm-field adm-full">
+            <label for="set-location-address">Address</label>
+            <input id="set-location-address" type="text" maxlength="240" autocomplete="address-line1" placeholder="Business address">
+          </div>
+          <div class="adm-field">
+            <label for="set-location-lat">Latitude</label>
+            <input id="set-location-lat" type="number" step="any" min="-85.0511" max="85.0511" placeholder="Click the map to select">
+          </div>
+          <div class="adm-field">
+            <label for="set-location-lng">Longitude</label>
+            <input id="set-location-lng" type="number" step="any" min="-180" max="180" placeholder="Click the map to select">
+          </div>
+          <div class="adm-full">
+            <div class="adm-location-map" id="set-location-map" role="region" aria-label="Click to mark the business location on the map"></div>
+            <button type="button" class="adm-btn adm-btn-ghost adm-btn-sm" id="set-location-clear">Clear Location</button>
+          </div>
+          </section>
+
           <div class="adm-full">
             <button type="submit" class="adm-btn">Save Settings</button>
           </div>
