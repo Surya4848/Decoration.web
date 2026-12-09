@@ -247,19 +247,11 @@
     </div>
   </div>
 
-  <div id="lb" role="dialog" aria-modal="true" aria-labelledby="lbtitle">
+  <div id="lb" role="dialog" aria-modal="true" aria-label="Image lightbox">
     <button class="lbx" id="lbx" type="button" aria-label="Close">&times;</button>
-    <div class="lb-viewer">
-      <div class="lbpic" id="lbpic"></div>
-      <aside class="lb-details" aria-live="polite">
-        <p class="lb-category" id="lbcategory"></p>
-        <h2 id="lbtitle">Celebration design</h2>
-        <p class="lb-description" id="lbdescription" hidden></p>
-        <p class="lb-position" id="lbcap"></p>
-        <button class="btn" id="lbenquire" type="button">Enquire About This Design</button>
-      </aside>
-    </div>
+    <div class="lbpic" id="lbpic"></div>
     <button class="lbn" id="lbp" type="button" aria-label="Previous">&#8249;</button>
+    <div class="lbcap" id="lbcap"></div>
     <button class="lbn r" id="lbnx" type="button" aria-label="Next">&#8250;</button>
   </div>
 
@@ -302,7 +294,7 @@
     </div>
     <h2 style="margin-top:16px">Gallery</h2>
     <div class="bar"></div>
-    <nav id="gallery-categories" class="gallery-categories" aria-label="Filter gallery by category"></nav>
+    <div class="gallery-categories" id="gallery-categories" role="group" aria-label="Filter gallery by category"></div>
     <div class="mason" id="gal2"></div>
     <footer aria-label="Gallery footer">
       <div class="logo gold footer-logo">Jk.orchid Decor</div>

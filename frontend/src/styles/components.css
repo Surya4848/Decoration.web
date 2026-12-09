@@ -1045,6 +1045,7 @@ body.intro-revealed .catw {
   animation: blink 3.6s infinite;
 }
 
+<<<<<<< HEAD
 #gpage .gallery-categories {
   display: flex;
   flex-wrap: wrap;
@@ -1112,24 +1113,18 @@ body.intro-revealed .catw {
 
 #gpage #gal2 .gallery-tile > img,
 #gpage #gal2 .gallery-tile > video {
+=======
+/* 3D panel helix (three.js): the canvas replaces the CSS helix; tiles stay as hidden accessible buttons */
+#gallery-preview .gallery-helix-stage .gallery-helix-canvas {
+>>>>>>> 5a56aec (Add site features and admin settings)
   position: absolute;
   inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+<<<<<<< HEAD
   object-fit: cover;
   transition: transform 0.65s cubic-bezier(0.2, 0.75, 0.25, 1);
-}
-
-/* The WebGL canvas replaces the CSS helix while its gallery tiles remain accessible. */
-#gallery-preview .gallery-helix-stage .gallery-helix-canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
-  touch-action: pan-y;
 }
 
 .gallery-tile-caption {
@@ -1990,6 +1985,9 @@ footer {
     transform: translateY(-3px);
     box-shadow: 0 18px 42px rgba(115, 52, 72, 0.4);
   }
+=======
+  cursor: grab;
+  touch-action: pan-y;
 }
 
 #gallery-preview .gallery-helix-stage.is-webgl {
@@ -2067,4 +2065,5 @@ footer {
   border-radius: 18px;
   background: var(--card);
   box-shadow: var(--shadow);
+>>>>>>> 5a56aec (Add site features and admin settings)
 }

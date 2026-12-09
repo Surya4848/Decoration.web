@@ -245,16 +245,22 @@ export function initGallery() {
     const title = el.dataset.title || el.title || "Celebration design";
     const category = el.dataset.category || "";
     const description = el.dataset.description || "";
-    lbCategory.textContent = category;
-    lbCategory.hidden = !category;
-    lbTitle.textContent = title;
-    lbDescription.textContent = description;
-    lbDescription.hidden = !description;
+    if (lbCategory) {
+      lbCategory.textContent = category;
+      lbCategory.hidden = !category;
+    }
+    if (lbTitle) lbTitle.textContent = title;
+    if (lbDescription) {
+      lbDescription.textContent = description;
+      lbDescription.hidden = !description;
+    }
     lbCap.textContent = `${lbIndex + 1} / ${lbItems.length}`;
   }
 
   function openLightbox(items, index, trigger = document.activeElement) {
-    lbItems = Array.isArray(items) ? items : Array.from(items.children);
+    lbItems = Array.isArray(items)
+      ? items
+      : Array.from(items.children).filter((child) => child.dataset.galleryItem === "true");
     if (!lbItems.length) return;
     lbIndex = index;
     lbTrigger = trigger;
@@ -361,6 +367,8 @@ export function initGallery() {
     tile.type = "button";
     tile.className = "gallery-tile";
     tile.dataset.galleryItem = "true";
+    tile.dataset.colorStart = entry.colors[0];
+    tile.dataset.colorEnd = entry.colors[1];
     const uniformAspectRatio = container.classList.contains("gallery-preview-grid");
     if (uniformAspectRatio) {
       tile.classList.add("gallery-preview-tile");
@@ -757,7 +765,23 @@ export function initGallery() {
   });
   moreDecorationsEl.hidden = categories.length <= 5;
 
-  fillGallery(galEl, galleryEntries);
+  const galleryPreviewEntries = galleryEntries.length
+    ? galleryEntries
+    : categories.map((cat) => ({
+        category: cat.title,
+        categoryId: cat.id,
+        title: cat.title,
+        description: "",
+        colors: cat.colors,
+        mediaRef: {
+          url: cat.coverMediaUrl,
+          id: cat.coverMediaId,
+          mediaType: cat.coverMediaType,
+          aspectRatio: cat.coverAspectRatio,
+          objectFit: cat.coverObjectFit,
+        },
+      }));
+  fillGallery(galEl, galleryPreviewEntries);
   galEl.querySelectorAll(".gallery-preview-tile").forEach((tile, index, tiles) => {
     const midpoint = (tiles.length - 1) / 2;
     tile.style.setProperty("--helix-angle", `${(index / tiles.length) * 360}deg`);
@@ -767,33 +791,38 @@ export function initGallery() {
   });
   renderGalleryFilters();
   renderEventGallery();
-  const galleryLightboxItems = Array.from(gal2El.querySelectorAll(".gallery-tile"));
-  if (!galleryLightboxItems.length) {
-    categories.forEach((cat) => {
-      const tile = document.createElement("button");
-      tile.dataset.title = cat.title;
-      tile.dataset.category = cat.title;
-      tile.style.background = `linear-gradient(135deg, ${cat.colors[0]}, ${cat.colors[1]})`;
-      galleryLightboxItems.push(tile);
-    });
-  }
   const helixStage = galEl.closest(".gallery-helix-stage");
   if (helixStage) {
     galleryHelixStage = helixStage;
-    const helixItems = galleryLightboxItems.map((tile, index) => ({
-      title: tile.dataset.title,
-      category: tile.dataset.category,
-      colors: galleryEntries[index]?.colors || categories[index % categories.length]?.colors,
-      tile,
-    }));
+    const galleryTiles = Array.from(gal2El.querySelectorAll('[data-gallery-item="true"]'));
+    const helixItems = galleryTiles.length
+      ? galleryTiles.map((tile) => ({
+          title: tile.dataset.title,
+          category: tile.dataset.category,
+          colors: [tile.dataset.colorStart, tile.dataset.colorEnd],
+          tile,
+        }))
+      : categories.slice(0, 10).map((cat) => ({
+          title: cat.title,
+          category: cat.title,
+          colors: cat.colors,
+          tile: null,
+        }));
     import("./helix3d.js")
       .then(({ mountGalleryHelix }) => {
-        const mounted = mountGalleryHelix(helixStage, helixItems, (_item, index) => {
+        const mounted = mountGalleryHelix(helixStage, helixItems, (item, index) => {
           isHelixLightboxOpen = true;
           helixStage.appendChild(lb);
           lb.classList.add("gallery-helix-lightbox");
-          const trigger = helixStage.closest("#gallery-preview")?.querySelector(".gallery-copy .btn");
-          openLightbox(galleryLightboxItems, index, trigger);
+          if (item.tile) {
+            openLightbox(gal2El, index);
+          } else {
+            const tile = document.createElement("div");
+            tile.dataset.title = item.title;
+            tile.dataset.category = item.category || "";
+            tile.style.background = `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})`;
+            openLightbox([tile], 0);
+          }
         });
         if (!mounted) {
           helixStage.classList.add("is-fallback");
@@ -849,16 +878,18 @@ export function initGallery() {
   document.getElementById("lbx").addEventListener("click", closeLightbox);
   document.getElementById("lbp").addEventListener("click", () => stepLightbox(-1));
   document.getElementById("lbnx").addEventListener("click", () => stepLightbox(1));
-  lbEnquire.addEventListener("click", () => {
-    const item = lbItems[lbIndex];
-    if (!item) return;
-    const title = item.dataset.title || item.title || "this design";
-    const category = item.dataset.category || "";
-    openWhatsApp(
-      getSettings().whatsapp,
-      `Hello! I'm interested in ${title}${category ? ` from ${category}` : ""}. Please share more details.`
-    );
-  });
+  if (lbEnquire) {
+    lbEnquire.addEventListener("click", () => {
+      const item = lbItems[lbIndex];
+      if (!item) return;
+      const title = item.dataset.title || item.title || "this design";
+      const category = item.dataset.category || "";
+      openWhatsApp(
+        getSettings().whatsapp,
+        `Hello! I'm interested in ${title}${category ? ` from ${category}` : ""}. Please share more details.`
+      );
+    });
+  }
   lb.addEventListener("click", (e) => {
     if (e.target === lb) closeLightbox();
   });
@@ -876,6 +907,8 @@ export function initGallery() {
   document.addEventListener("keydown", (e) => {
     if (lb.classList.contains("open")) {
       if (e.key === "Escape") {
+        closeLightbox();
+      } else if (isHelixLightboxOpen && ["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(e.key)) {
         closeLightbox();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
@@ -896,12 +929,6 @@ export function initGallery() {
           e.preventDefault();
           first.focus();
         }
-      } else if (
-        isHelixLightboxOpen
-        && ["ArrowDown", "ArrowUp", "PageDown", "PageUp"].includes(e.key)
-      ) {
-        e.preventDefault();
-        closeLightbox();
       }
       return;
     }
