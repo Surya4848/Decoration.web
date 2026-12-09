@@ -765,6 +765,149 @@ export function initGallery() {
   });
   moreDecorationsEl.hidden = categories.length <= 5;
 
+  function setupServicesCarousel() {
+    const cards = Array.from(cardsEl.children);
+    const previousButton = document.getElementById("services-prev");
+    const nextButton = document.getElementById("services-next");
+    const dotsEl = document.getElementById("services-dots");
+    dotsEl.replaceChildren();
+    if (!cards.length) {
+      previousButton.hidden = true;
+      nextButton.hidden = true;
+      dotsEl.hidden = true;
+      return;
+    }
+
+    let activeIndex = 0;
+    let timer = 0;
+    let paused = false;
+    let transitioning = false;
+    let isVisible = false;
+    let hasEntered = false;
+    cards.forEach((card, index) => {
+      card.hidden = index !== activeIndex;
+    });
+    if (cards.length < 2) {
+      previousButton.hidden = true;
+      nextButton.hidden = true;
+      dotsEl.hidden = true;
+      return;
+    }
+
+    dotsEl.hidden = false;
+    const dots = cards.map((card, index) => {
+      const dot = document.createElement("button");
+      const title = card.querySelector(".lbl").textContent.trim();
+      dot.type = "button";
+      dot.setAttribute("aria-label", `Show ${title}`);
+      dot.setAttribute("aria-pressed", String(index === activeIndex));
+      dot.addEventListener("click", () => {
+        showCard(index, index > activeIndex ? 1 : -1);
+      });
+      dotsEl.appendChild(dot);
+      return dot;
+    });
+
+    function syncDots() {
+      dots.forEach((dot, index) => {
+        const isActive = index === activeIndex;
+        dot.classList.toggle("on", isActive);
+        dot.setAttribute("aria-pressed", String(isActive));
+      });
+    }
+
+    syncDots();
+    const rotator = cardsEl.closest(".services-carousel");
+    function scheduleNext() {
+      window.clearTimeout(timer);
+      if (reducedMotion || paused || transitioning || !isVisible || document.hidden) return;
+      timer = window.setTimeout(() => advance(1), 3240);
+    }
+
+    function showCard(nextIndex, direction) {
+      if (transitioning || nextIndex === activeIndex) return;
+      window.clearTimeout(timer);
+      const current = cards[activeIndex];
+      const next = cards[nextIndex];
+      const enteringClass = direction > 0 ? "services-card-entering" : "services-card-entering-reverse";
+      const leavingClass = direction > 0 ? "services-card-leaving" : "services-card-leaving-reverse";
+      next.classList.remove(
+        "services-card-entering",
+        "services-card-entering-reverse",
+        "services-card-leaving",
+        "services-card-leaving-reverse",
+      );
+      next.hidden = false;
+      void next.offsetWidth;
+      transitioning = true;
+      current.classList.add(leavingClass);
+      next.classList.add(enteringClass);
+      activeIndex = nextIndex;
+      syncDots();
+
+      window.setTimeout(() => {
+        current.hidden = true;
+        current.classList.remove("services-card-leaving", "services-card-leaving-reverse");
+        next.classList.remove("services-card-entering", "services-card-entering-reverse");
+        transitioning = false;
+        scheduleNext();
+      }, 760);
+    }
+
+    function advance(direction) {
+      showCard((activeIndex + direction + cards.length) % cards.length, direction);
+    }
+
+    previousButton.addEventListener("click", () => advance(-1));
+    nextButton.addEventListener("click", () => advance(1));
+
+    function pause() {
+      paused = true;
+      window.clearTimeout(timer);
+    }
+
+    function resume() {
+      paused = false;
+      scheduleNext();
+    }
+
+    rotator.addEventListener("mouseenter", pause);
+    rotator.addEventListener("mouseleave", resume);
+    rotator.addEventListener("focusin", pause);
+    rotator.addEventListener("focusout", (event) => {
+      if (!rotator.contains(event.relatedTarget)) resume();
+    });
+    document.addEventListener("visibilitychange", scheduleNext);
+    const visibilityObserver = new IntersectionObserver((entries) => {
+      isVisible = entries.some((entry) => entry.isIntersecting);
+      if (!isVisible) {
+        window.clearTimeout(timer);
+        return;
+      }
+      if (!hasEntered) {
+        hasEntered = true;
+        if (reducedMotion) {
+          scheduleNext();
+          return;
+        }
+        transitioning = true;
+        const firstCard = cards[activeIndex];
+        firstCard.classList.add("services-card-entering");
+        window.setTimeout(() => {
+          firstCard.classList.remove("services-card-entering");
+          transitioning = false;
+          scheduleNext();
+        }, 760);
+        return;
+      }
+      scheduleNext();
+    }, { threshold: 0.1 });
+    visibilityObserver.observe(rotator);
+    scheduleNext();
+  }
+
+  setupServicesCarousel();
+
   const galleryPreviewEntries = galleryEntries.length
     ? galleryEntries
     : categories.map((cat) => ({

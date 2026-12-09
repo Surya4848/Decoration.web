@@ -1201,6 +1201,9 @@ function populateSettingsForm() {
   document.getElementById("set-owner-degree").value = s.ownerDegree || "";
   document.getElementById("set-owner-intro").value = s.ownerIntro || "";
   document.getElementById("set-owner-specialties").value = s.ownerSpecialties || "";
+  document.getElementById("about-admin-heading").value = s.aboutHeading || "";
+  document.getElementById("about-admin-intro").value = s.aboutIntro || "";
+  document.getElementById("about-admin-details").value = s.aboutDetails || "";
   document.getElementById("set-location-address").value = s.locationAddress || "";
   document.getElementById("set-location-lat").value = s.locationLat ?? "";
   document.getElementById("set-location-lng").value = s.locationLng ?? "";
@@ -1816,6 +1819,25 @@ function bindEvents() {
     settingsSaveButton.textContent = "Saved ✓";
     notify("Settings saved.");
     scheduleSettingsSaveReset();
+  });
+  const aboutForm = document.getElementById("about-form");
+  aboutForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const saveButton = aboutForm.querySelector('button[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await saveSettings({
+        aboutHeading: document.getElementById("about-admin-heading").value.trim(),
+        aboutIntro: document.getElementById("about-admin-intro").value.trim(),
+        aboutDetails: document.getElementById("about-admin-details").value.trim(),
+      });
+      renderAll();
+      notify("About Us content saved.");
+    } catch (error) {
+      notify(`Could not save About Us content: ${error.message}`);
+    } finally {
+      saveButton.disabled = false;
+    }
   });
   document.getElementById("set-location-clear").addEventListener("click", () => {
     document.getElementById("set-location-address").value = "";

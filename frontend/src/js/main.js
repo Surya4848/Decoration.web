@@ -75,12 +75,14 @@ async function applySettings() {
     el.textContent = brand;
   });
 
-  const aboutFirstP = document.querySelector("#about p");
-  if (aboutFirstP) {
-    aboutFirstP.textContent =
-      `Welcome to ${fullBrand}, your trusted partner for over 20 years. ` +
-      "We specialize in creating unforgettable moments for weddings, receptions, engagements, baby showers, birthdays and corporate events.";
+  const aboutHeading = document.getElementById("about-heading");
+  if (aboutHeading) aboutHeading.textContent = s.aboutHeading || "About Us";
+  const aboutIntro = document.getElementById("about-intro");
+  if (aboutIntro) {
+    aboutIntro.textContent = String(s.aboutIntro || "").split("{brand}").join(fullBrand);
   }
+  const aboutDetails = document.getElementById("about-details");
+  if (aboutDetails) aboutDetails.textContent = s.aboutDetails || "";
 
   document.querySelectorAll("footer .logo").forEach((footerLogo) => {
     footerLogo.textContent = fullBrand;
@@ -223,6 +225,9 @@ async function applySettings() {
   });
   const ig = document.querySelector('a[aria-label="Instagram"]');
   if (ig && s.instagram) ig.href = s.instagram;
+  const instagramContinue = document.querySelector('a[aria-label="Continue in Instagram"]');
+  const instagramUrl = getSafeWebUrl(s.instagram);
+  if (instagramContinue && instagramUrl) instagramContinue.href = instagramUrl;
 
   const facebook = document.querySelector('a[aria-label="Facebook"]');
   if (facebook) {
@@ -409,6 +414,13 @@ function initHeroToDecorationsSnap(lenis) {
   const hero = document.querySelector(".hero");
   if (!services || !hero || hero.nextElementSibling !== services) return;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const heroServices = hero.closest(".hero-services");
+  if (heroServices) {
+    const videoLayerObserver = new IntersectionObserver((entries) => {
+      hero.classList.toggle("video-background-pinned", entries.some((entry) => entry.isIntersecting));
+    });
+    videoLayerObserver.observe(heroServices);
+  }
 
   let touchStartY = null;
 
@@ -471,7 +483,7 @@ function initHeroToDecorationsSnap(lenis) {
       if (e.deltaY > 4 && canSnapFromHero()) {
         snapTo(e, services, 1);
       } else if (e.deltaY < -4 && canSnapToHero()) {
-        snapTo(e, hero, -1);
+        snapTo(e, 0, -1);
       }
     },
     { passive: false }
@@ -553,6 +565,7 @@ function initSmoothScroll() {
     },
     prevent: (node) => {
       if (isHeroSnapActive) return false;
+      if (node.closest("#acts")) return true;
       if (!document.body.classList.contains("intro-revealed")) return true;
       if (node.closest("#lb.open, #rv.open, #album.open, #gpage.open, #dpage.open")) return true;
       return Boolean(

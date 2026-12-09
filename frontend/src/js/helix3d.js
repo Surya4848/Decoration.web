@@ -180,7 +180,6 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
   let last = window.performance.now();
   let clock = 0;
   let phase = 0;
-  let lastScrollY = window.scrollY;
 
   function setDirection(nextDirection) {
     direction = nextDirection < 0 ? -1 : 1;
@@ -298,10 +297,12 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
     const dy = e.clientY - drag.y;
     drag = { x: e.clientX, y: e.clientY };
     moved += Math.abs(dx) + Math.abs(dy);
-    off -= dy * 0.008;
-    if (dy !== 0) setDirection(dy < 0 ? 1 : -1);
+    if (e.pointerType === "mouse") {
+      off -= dy * 0.008;
+      if (dy !== 0) setDirection(dy < 0 ? 1 : -1);
+      speed = clamp(speed * 0.5 - dy * 0.24, -4, 4);
+    }
     yawTarget = clamp(yawTarget + dx * 0.006, -0.9, 0.9);
-    speed = clamp(speed * 0.5 - dy * 0.24, -4, 4);
   });
   const release = (e) => {
     if (drag && moved < 8 && e.type === "pointerup") {
@@ -321,13 +322,5 @@ export function mountGalleryHelix(stage, items, onOpenFallback) {
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("wheel", (e) => {
-    setDirection(e.deltaY >= 0 ? 1 : -1);
-  }, { passive: true });
-  window.addEventListener("scroll", () => {
-    const scrollY = window.scrollY;
-    if (visible && scrollY !== lastScrollY) setDirection(scrollY > lastScrollY ? 1 : -1);
-    lastScrollY = scrollY;
-  }, { passive: true });
   return true;
 }

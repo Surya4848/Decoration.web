@@ -45,6 +45,10 @@ export const DEFAULT_SETTINGS = {
   locationAddress: "",
   locationLat: "",
   locationLng: "",
+  aboutHeading: "About Us",
+  aboutIntro:
+    "Welcome to {brand}, your trusted partner for over 20 years. We specialize in creating unforgettable moments for weddings, receptions, engagements, baby showers, birthdays and corporate events.",
+  aboutDetails: "From traditional muhurtham stages to modern floral themes, every detail is planned with you.",
 };
 
 let backendOnline = false;

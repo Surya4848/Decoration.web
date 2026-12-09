@@ -122,6 +122,7 @@
         <button type="button" class="adm-tab active" data-tab="overview">Overview</button>
         <button type="button" class="adm-tab" data-tab="inquiries">Inquiries</button>
         <button type="button" class="adm-tab" data-tab="categories">Decorations</button>
+        <button type="button" class="adm-tab" data-tab="about">About Us</button>
         <button type="button" class="adm-tab" data-tab="reviews">Reviews</button>
         <button type="button" class="adm-tab" data-tab="settings">Site Settings</button>
       </nav>
@@ -391,6 +392,34 @@
         </form>
 
         <div id="cat-det-items" class="adm-cat-grid"></div>
+      </section>
+
+      <section class="adm-panel" id="tab-about" aria-labelledby="about-admin-h">
+        <div class="adm-head">
+          <div>
+            <h1 id="about-admin-h">About Us</h1>
+            <p class="adm-sub">Edit the About Us content displayed on the homepage.</p>
+          </div>
+        </div>
+
+        <form class="adm-card adm-form-grid" id="about-form">
+          <div class="adm-field adm-full">
+            <label for="about-admin-heading">Section title</label>
+            <input id="about-admin-heading" type="text" required maxlength="80">
+          </div>
+          <div class="adm-field adm-full">
+            <label for="about-admin-intro">Introduction</label>
+            <textarea id="about-admin-intro" required maxlength="600" rows="4"></textarea>
+            <small>Use {brand} to insert the current website name.</small>
+          </div>
+          <div class="adm-field adm-full">
+            <label for="about-admin-details">Additional text</label>
+            <textarea id="about-admin-details" required maxlength="500" rows="3"></textarea>
+          </div>
+          <div class="adm-full adm-form-actions">
+            <button type="submit" class="adm-btn">Save About Us</button>
+          </div>
+        </form>
       </section>
 
       <!-- Reviews -->
