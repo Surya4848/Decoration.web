@@ -23,6 +23,7 @@ import {
   resetAllData,
   resetReviewPrompt,
   saveSettings,
+  updateCategoryItem,
   clearHeroMedia,
   clearOwnerPhoto,
   uploadHeroMedia,
@@ -53,6 +54,7 @@ let toastTimer = null;
 let activeTab = "overview";
 let activeSettingsSection = "owner";
 let activeCategoryId = null;
+let editingCategoryItemId = null;
 let adminProfile = null;
 let pendingProfileLogoDataUrl;
 let locationMap = null;
@@ -124,7 +126,7 @@ function applyPreviewSizing(container, aspectRatio, objectFit) {
 }
 
 function syncAspectRatioPickers() {
-  document.querySelectorAll(".adm-ratio-picker").forEach((picker) => {
+  document.querySelectorAll(".adm-ratio-picker[data-ratio-select]").forEach((picker) => {
     const select = document.getElementById(picker.dataset.ratioSelect);
     picker.querySelectorAll(".adm-ratio-choice").forEach((choice) => {
       choice.setAttribute("aria-pressed", String(choice.dataset.value === select.value));
@@ -133,9 +135,11 @@ function syncAspectRatioPickers() {
 }
 
 function initAspectRatioPickers() {
-  document.querySelectorAll(".adm-ratio-picker").forEach((picker) => {
+  document.querySelectorAll(".adm-ratio-picker[data-ratio-select]").forEach((picker) => {
     const select = document.getElementById(picker.dataset.ratioSelect);
     Array.from(select.options).forEach((option) => {
+      if (["4:3", "3:2", "1:1", "9:16"].includes(option.value)) return;
+
       const choice = document.createElement("button");
       choice.type = "button";
       choice.className = "adm-ratio-choice";
@@ -214,11 +218,33 @@ function updateCropSelection(session, point) {
 
 function showCropSelection(selection) {
   const box = document.getElementById("adm-crop-selection");
+  const stage = document.getElementById("adm-crop-stage");
+  const imageBounds = document.getElementById("adm-crop-image").getBoundingClientRect();
+  const stageWidth = imageBounds.width;
+  const stageHeight = imageBounds.height;
   box.hidden = selection.width < 2 || selection.height < 2;
   box.style.left = `${selection.left}px`;
   box.style.top = `${selection.top}px`;
   box.style.width = `${selection.width}px`;
   box.style.height = `${selection.height}px`;
+
+  const right = selection.left + selection.width;
+  const bottom = selection.top + selection.height;
+  const areas = [
+    { left: 0, top: 0, width: stageWidth, height: selection.top },
+    { left: 0, top: bottom, width: stageWidth, height: stageHeight - bottom },
+    { left: 0, top: selection.top, width: selection.left, height: selection.height },
+    { left: right, top: selection.top, width: stageWidth - right, height: selection.height },
+  ];
+  stage.querySelectorAll(".adm-crop-blur").forEach((blur, index) => {
+    blur.hidden = box.hidden;
+    Object.assign(blur.style, {
+      left: `${areas[index].left}px`,
+      top: `${areas[index].top}px`,
+      width: `${Math.max(0, areas[index].width)}px`,
+      height: `${Math.max(0, areas[index].height)}px`,
+    });
+  });
 }
 
 function cropImageFile(file, image, selection, imageBounds) {
@@ -526,8 +552,22 @@ function renderPendingUploadPreview(container, inputId, file, aspectId, fitId, c
 }
 
 function updatePendingAspectCrop(inputId, container, aspectId, fitId) {
-  const file = document.getElementById(inputId).files?.[0];
+  const input = document.getElementById(inputId);
+  const file = input.files?.[0];
   if (!file) return;
+  if (input.files.length > 1) {
+    const mediaType = file.type.startsWith("video/") ? "video" : "image";
+    const url = setPendingPreviewUrl(inputId, file);
+    renderMediaPreview(
+      container,
+      url,
+      mediaType,
+      mediaType === "video",
+      document.getElementById(aspectId).value,
+      document.getElementById(fitId).value
+    );
+    return;
+  }
   const version = (pendingCropVersions.get(inputId) || 0) + 1;
   pendingCropVersions.set(inputId, version);
   autoCroppedUploadFiles.delete(inputId);
@@ -724,9 +764,194 @@ function hideAddItemForm() {
   const form = document.getElementById("cat-item-form");
   form.hidden = true;
   form.reset();
+  editingCategoryItemId = null;
+  document.getElementById("item-media-field").hidden = false;
+  document.getElementById("item-media").required = true;
+  document.getElementById("cat-item-form-action").textContent = "Add Item to";
+  document.getElementById("cat-item-target-name").textContent =
+    getCategoryById(activeCategoryId)?.title || "Category";
+  document.getElementById("item-save-btn").textContent = "Save";
+  syncAspectRatioPickers();
   clearPendingUpload("item-media");
   document.getElementById("item-preview-wrap").hidden = true;
   document.getElementById("item-preview").innerHTML = "";
+}
+
+function itemKeyPoints(item) {
+  return Array.isArray(item.keyPoints)
+    ? item.keyPoints.filter((point) => typeof point === "string").map((point) => point.trim()).filter(Boolean)
+    : [];
+}
+
+function createCategoryItemEditor(cat, item, itemsGrid) {
+  const form = document.createElement("form");
+  form.className = "adm-item-edit-form";
+  form.setAttribute("aria-label", `Edit ${item.name}`);
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Edit decoration details";
+
+  const createField = (labelText, control) => {
+    const field = document.createElement("div");
+    field.className = "adm-field";
+    const label = document.createElement("label");
+    label.htmlFor = control.id;
+    label.textContent = labelText;
+    field.append(label, control);
+    return field;
+  };
+
+  const nameInput = document.createElement("input");
+  nameInput.id = "cat-item-edit-name";
+  nameInput.type = "text";
+  nameInput.maxLength = 60;
+  nameInput.required = true;
+  nameInput.value = item.name;
+
+  const subtitleInput = document.createElement("input");
+  subtitleInput.id = "cat-item-edit-subtitle";
+  subtitleInput.type = "text";
+  subtitleInput.maxLength = 120;
+  subtitleInput.value = item.subtitle || "";
+  subtitleInput.placeholder = "Short subtitle";
+
+  const pointsInput = document.createElement("textarea");
+  pointsInput.id = "cat-item-edit-points";
+  pointsInput.rows = 4;
+  pointsInput.maxLength = 504;
+  pointsInput.value = itemKeyPoints(item).join("\n");
+  pointsInput.placeholder = "One key point per line";
+
+  const savedAspectRatio = item.aspectRatio || "auto";
+  const aspectOptions = [
+    ["auto", "Original", "Original media size", [4, 3]],
+    ["16:9", "16:9", "Widescreen (16:9)", [16, 9]],
+    ["free", "Free crop", "Free crop (any size)", [4, 3]],
+  ];
+  let selectedAspectChoice = aspectOptions.some(([value]) => value === savedAspectRatio)
+    ? savedAspectRatio
+    : null;
+  let aspectRatioToSave = savedAspectRatio;
+  const aspectField = document.createElement("div");
+  aspectField.className = "adm-field";
+  const aspectLabel = document.createElement("span");
+  aspectLabel.className = "adm-item-edit-label";
+  aspectLabel.id = "cat-item-edit-aspect-label";
+  aspectLabel.textContent = "Aspect ratio";
+  const aspectPicker = document.createElement("div");
+  aspectPicker.className = "adm-ratio-picker";
+  aspectPicker.setAttribute("role", "group");
+  aspectPicker.setAttribute("aria-labelledby", aspectLabel.id);
+  aspectOptions.forEach(([value, label, ariaLabel, ratioParts]) => {
+    const choice = document.createElement("button");
+    choice.type = "button";
+    choice.className = "adm-ratio-choice";
+    choice.dataset.value = value;
+    choice.setAttribute("aria-label", ariaLabel);
+    choice.setAttribute("aria-pressed", String(selectedAspectChoice === value));
+
+    const scale = Math.min(42 / ratioParts[0], 28 / ratioParts[1]);
+    const shape = document.createElement("span");
+    shape.className = "adm-ratio-shape";
+    shape.setAttribute("aria-hidden", "true");
+    shape.style.width = `${ratioParts[0] * scale}px`;
+    shape.style.height = `${ratioParts[1] * scale}px`;
+
+    const ratioLabel = document.createElement("span");
+    ratioLabel.className = "adm-ratio-label";
+    ratioLabel.textContent = label;
+    choice.append(shape, ratioLabel);
+    choice.addEventListener("click", () => {
+      selectedAspectChoice = value;
+      aspectRatioToSave = value === "free" ? "auto" : value;
+      aspectPicker.querySelectorAll(".adm-ratio-choice").forEach((button) => {
+        button.setAttribute("aria-pressed", String(button.dataset.value === selectedAspectChoice));
+      });
+      legacyAspectHint.hidden = true;
+    });
+    aspectPicker.appendChild(choice);
+  });
+  const legacyAspectHint = document.createElement("small");
+  legacyAspectHint.className = "adm-item-edit-legacy-ratio";
+  legacyAspectHint.textContent = `Current saved ratio (${savedAspectRatio}) remains unless you choose another.`;
+  legacyAspectHint.hidden = selectedAspectChoice !== null;
+  aspectField.append(aspectLabel, aspectPicker, legacyAspectHint);
+
+  const fitSelect = document.createElement("select");
+  fitSelect.id = "cat-item-edit-fit";
+  fitSelect.className = "adm-select";
+  [["cover", "Fill frame"], ["contain", "Show full picture"]].forEach(([value, label]) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    fitSelect.appendChild(option);
+  });
+  fitSelect.value = item.objectFit === "contain" ? "contain" : "cover";
+
+  const pointsHint = document.createElement("small");
+  pointsHint.textContent = "Up to 5 points, one per line (100 characters each).";
+  const pointsField = createField("Key points", pointsInput);
+  pointsField.appendChild(pointsHint);
+
+  const actions = document.createElement("div");
+  actions.className = "adm-form-actions";
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.className = "adm-btn adm-btn-ghost adm-btn-sm";
+  cancelButton.textContent = "Cancel";
+  cancelButton.addEventListener("click", () => {
+    editingCategoryItemId = null;
+    renderCategoryDetail();
+    Array.from(itemsGrid.querySelectorAll(".adm-item-edit-button"))
+      .find((button) => button.dataset.itemId === item.id)
+      ?.focus();
+  });
+
+  const saveButton = document.createElement("button");
+  saveButton.type = "submit";
+  saveButton.className = "adm-btn adm-btn-sm";
+  saveButton.textContent = "Save";
+  actions.append(cancelButton, saveButton);
+
+  form.append(
+    heading,
+    createField("Name", nameInput),
+    createField("Subtitle", subtitleInput),
+    pointsField,
+    aspectField,
+    createField("Picture fit", fitSelect),
+    actions
+  );
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    const subtitle = subtitleInput.value.trim();
+    const keyPoints = pointsInput.value.split(/\r?\n/).map((point) => point.trim()).filter(Boolean);
+    if (keyPoints.length > 5 || keyPoints.some((point) => point.length > 100)) {
+      notify("Enter up to 5 key points, each 100 characters or fewer.");
+      pointsInput.focus();
+      return;
+    }
+
+    try {
+      await updateCategoryItem(cat.id, item.id, {
+        name,
+        subtitle,
+        keyPoints,
+        aspectRatio: aspectRatioToSave,
+        objectFit: fitSelect.value,
+      });
+      editingCategoryItemId = null;
+      renderAll();
+      Array.from(document.querySelectorAll(".adm-item-edit-button"))
+        .find((button) => button.dataset.itemId === item.id)
+        ?.focus();
+      notify(`Updated "${name}".`);
+    } catch (error) {
+      notify(`Could not update decoration: ${error.message}`);
+    }
+  });
+  return form;
 }
 
 function renderCategoryDetail() {
@@ -779,11 +1004,16 @@ function renderCategoryDetail() {
 
     const mediaBox = document.createElement("div");
     mediaBox.className = "adm-swatch";
+    const itemMedia = Array.isArray(item.media) && item.media.length ? item.media[0] : item;
     mountMedia(
       mediaBox,
-      { url: item.mediaUrl, id: item.mediaId, mediaType: item.mediaType },
+      {
+        url: itemMedia.mediaUrl || itemMedia.url,
+        id: itemMedia.mediaId || itemMedia.id,
+        mediaType: itemMedia.mediaType,
+      },
       cat.colors,
-      item.mediaType === "video",
+      itemMedia.mediaType === "video",
       item.aspectRatio || "auto",
       item.objectFit || "cover"
     );
@@ -796,23 +1026,63 @@ function renderCategoryDetail() {
 
     const meta = document.createElement("span");
     meta.className = "adm-item-meta";
-    meta.textContent = item.mediaType === "video" ? "Video" : "Picture";
+    const mediaCount = Array.isArray(item.media) && item.media.length ? item.media.length : 1;
+    meta.textContent = mediaCount === 1
+      ? itemMedia.mediaType === "video" ? "1 video" : "1 photo"
+      : `${mediaCount} photos/videos`;
 
     const actions = document.createElement("div");
     actions.className = "adm-item-actions";
 
-    const delBtn = document.createElement("button");
-    delBtn.type = "button";
-    delBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
-    delBtn.textContent = "Delete";
-    delBtn.addEventListener("click", async () => {
-      await removeCategoryItem(cat.id, item.id);
-      renderAll();
-      notify(`Deleted "${item.name}".`);
-    });
+    if (editingCategoryItemId === item.id) {
+      body.appendChild(createCategoryItemEditor(cat, item, itemsGrid));
+    } else {
+      body.appendChild(title);
+      if (item.subtitle) {
+        const subtitle = document.createElement("p");
+        subtitle.className = "adm-item-subtitle";
+        subtitle.textContent = item.subtitle;
+        body.appendChild(subtitle);
+      }
 
-    actions.appendChild(delBtn);
-    body.append(title, meta, actions);
+      const keyPoints = itemKeyPoints(item);
+      if (keyPoints.length) {
+        const pointsList = document.createElement("ul");
+        pointsList.className = "adm-item-key-points";
+        keyPoints.forEach((point) => {
+          const pointElement = document.createElement("li");
+          pointElement.textContent = point;
+          pointsList.appendChild(pointElement);
+        });
+        body.appendChild(pointsList);
+      }
+
+      const editButton = document.createElement("button");
+      editButton.type = "button";
+      editButton.className = "adm-btn adm-btn-ghost adm-btn-sm adm-item-edit-button";
+      editButton.textContent = "Edit";
+      editButton.dataset.itemId = item.id;
+      editButton.setAttribute("aria-label", `Edit ${item.name}`);
+      editButton.addEventListener("click", () => {
+        hideAddItemForm();
+        editingCategoryItemId = item.id;
+        renderCategoryDetail();
+        itemsGrid.querySelector("#cat-item-edit-name")?.focus();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "adm-btn adm-btn-ghost adm-btn-sm";
+      delBtn.textContent = "Delete";
+      delBtn.addEventListener("click", async () => {
+        await removeCategoryItem(cat.id, item.id);
+        renderAll();
+        notify(`Deleted "${item.name}".`);
+      });
+
+      actions.append(editButton, delBtn);
+      body.append(meta, actions);
+    }
     card.append(mediaBox, body);
     itemsGrid.appendChild(card);
   });
@@ -1332,7 +1602,6 @@ function clearCategoryCoverPreview() {
   preview.innerHTML = "";
   preview.hidden = true;
   document.getElementById("cat-det-cover-current").hidden = false;
-  document.getElementById("cat-det-cover-save").hidden = true;
   document.getElementById("cat-det-cover-cancel").hidden = true;
 }
 
@@ -1635,14 +1904,13 @@ function bindEvents() {
       "cat-det-cover-fit"
     );
     preview.hidden = false;
-    document.getElementById("cat-det-cover-save").hidden = false;
     document.getElementById("cat-det-cover-cancel").hidden = false;
   });
 
   document.getElementById("cat-det-cover-save").addEventListener("click", async () => {
     const file = getPendingUpload("cat-det-cover-input");
     const cat = getCategoryById(activeCategoryId);
-    if (!file || !cat) return;
+    if (!cat) return;
     try {
       await updateCategoryCover(cat.id, {
         file,
@@ -1653,7 +1921,7 @@ function bindEvents() {
       renderAll();
       notify(`Updated cover for "${cat.title}".`);
     } catch (error) {
-      notify(`Could not upload category cover: ${error.message}`);
+      notify(`Could not save category cover: ${error.message}`);
     }
   });
 
@@ -1668,8 +1936,9 @@ function bindEvents() {
     notify("Cover media cleared.");
   });
 
-  // Category detail: + Add button -> Name + Picture/Video + Cancel + Save
+  // Category detail: add new items from the upload form.
   document.getElementById("cat-item-add-btn").addEventListener("click", () => {
+    hideAddItemForm();
     const form = document.getElementById("cat-item-form");
     form.hidden = false;
     document.getElementById("item-name").focus();
@@ -1678,22 +1947,32 @@ function bindEvents() {
   document.getElementById("item-cancel-btn").addEventListener("click", hideAddItemForm);
 
   document.getElementById("item-media").addEventListener("change", (e) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []);
     clearPendingUpload("item-media");
     const wrap = document.getElementById("item-preview-wrap");
     const prev = document.getElementById("item-preview");
-    if (!file) {
+    if (!files.length) {
       wrap.hidden = true;
       prev.innerHTML = "";
       return;
     }
-    if (!isSupportedMediaFile(file)) {
-      notify("Please choose an image or video file.");
+    if (files.length > 6) {
+      notify("Choose no more than six photos or videos.");
+      e.target.value = "";
+      wrap.hidden = true;
+      return;
+    }
+    if (files.some((file) => !isSupportedMediaFile(file))) {
+      notify("Please choose supported image or video files.");
       e.target.value = "";
       wrap.hidden = true;
       return;
     }
     updatePendingAspectCrop("item-media", prev, "item-aspect", "item-fit");
+    const count = document.getElementById("item-media-count");
+    count.textContent = files.length === 1
+      ? "1 photo or video selected. Select more to enable the photo carousel."
+      : `${files.length} photos or videos selected for the photo carousel.`;
     wrap.hidden = false;
   });
 
@@ -1702,18 +1981,23 @@ function bindEvents() {
     const cat = getCategoryById(activeCategoryId);
     if (!cat) return;
     const name = document.getElementById("item-name").value.trim();
-    const file = getPendingUpload("item-media");
-    if (!name || !file) return;
+    const files = Array.from(document.getElementById("item-media").files || []);
+    if (!name || !files.length) return;
+    if (files.length === 1) files[0] = getPendingUpload("item-media");
 
-    await addCategoryItem(cat.id, {
-      name,
-      file,
-      aspectRatio: selectedAspectRatio("item-aspect"),
-      objectFit: document.getElementById("item-fit").value,
-    });
-    hideAddItemForm();
-    renderAll();
-    notify(`Saved "${name}" to ${cat.title}.`);
+    try {
+      await addCategoryItem(cat.id, {
+        name,
+        files,
+        aspectRatio: selectedAspectRatio("item-aspect"),
+        objectFit: document.getElementById("item-fit").value,
+      });
+      hideAddItemForm();
+      renderAll();
+      notify(`Saved "${name}" to ${cat.title}.`);
+    } catch (error) {
+      notify(`Could not save item: ${error.message}`);
+    }
   });
 
   // Reviews

@@ -32,6 +32,7 @@
   }
 
   .album-products {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--content-gap);
     padding: var(--content-gap) var(--section-inline) var(--section-space);
   }
@@ -49,12 +50,72 @@
   }
 
   .album-product-open h3 {
-    font-size: 0.95rem;
-    padding-top: 10px;
+    min-height: 2.4em;
+    padding: 8px 6px 6px;
+    font-size: 0.72rem;
+    line-height: 1.25;
+  }
+
+  .album-product-category:not(.album-product-category-premium) {
+    display: none;
+  }
+
+  .premium-album-products .album-product-category-premium {
+    left: 4px;
+    bottom: 4px;
+    max-width: calc(100% - 44px);
+    overflow: hidden;
+    padding: 0;
+    background: transparent;
+    color: #fff7f0;
+    font-size: 0.54rem;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    white-space: nowrap;
+  }
+
+  .album-product-category-full {
+    display: none;
+  }
+
+  .album-product-category-compact {
+    display: inline;
+  }
+
+  .premium-album-products .album-product-rating {
+    right: 4px;
+    bottom: 4px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 0.52rem;
+    letter-spacing: 0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+
+  .premium-album-products .album-product-carousel {
+    gap: 3px;
+    padding: 0 4px 18px;
+  }
+
+  .premium-album-products .album-product-carousel-arrow {
+    width: 18px;
+    height: 18px;
+    font-size: 0.9rem;
+  }
+
+  .premium-album-products .album-product-carousel-dots {
+    gap: 2px;
+    min-height: 18px;
+  }
+
+  .premium-album-products .album-product-carousel-dot {
+    width: 4px;
+    height: 4px;
   }
 
   .album-product-actions {
-    gap: 6px;
+    gap: 4px;
   }
 
   .album-item-detail-card {
@@ -68,11 +129,30 @@
   .album-book-now,
   .album-share {
     min-height: 36px;
-    font-size: 0.8rem;
+    font-size: 0.64rem;
   }
 
   .album-book-now {
-    padding: 0 6px;
+    gap: 4px;
+    padding: 0 4px;
+    white-space: nowrap;
+  }
+
+  .album-book-now svg {
+    display: none;
+  }
+
+  .album-book-now span {
+    font-size: 0.58rem;
+  }
+
+  .album-share {
+    flex-basis: 30px;
+  }
+
+  .album-share svg {
+    width: 17px;
+    height: 17px;
   }
 
   .services-more:not([hidden]) {
@@ -422,22 +502,36 @@ body.chat-open {
     margin-left: max(0px, calc((100vw - 1160px) / 2));
   }
 
+  #gallery-preview .gallery-copy h2 {
+    font-size: clamp(1.75rem, 3.2vw, 2.45rem);
+  }
+
   #burger {
     display: none;
   }
 
   #menu {
     display: flex;
+    flex-direction: row;
     position: static;
     inset: auto;
+    width: auto;
+    max-height: none;
+    overflow: visible;
     background: transparent;
     box-shadow: none;
-    border-top: 0;
+    border: 0;
+    border-radius: 0;
     padding: 0;
     gap: 24px;
     align-items: center;
     margin-left: auto;
     margin-right: 12px;
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+    transform: none;
+    transition: none;
   }
 
   #menu a {
@@ -454,6 +548,17 @@ body.chat-open {
     border: 1px solid rgba(209, 164, 80, 0.28);
     border-radius: 999px;
     padding: 4px 16px;
+  }
+
+  #menu.open {
+    max-height: none;
+    padding: 4px 16px;
+    border-color: rgba(209, 164, 80, 0.28);
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+    transform: none;
+    transition: none;
   }
 
   nav.icons {
@@ -1053,18 +1158,81 @@ body.chat-open {
   }
 
   #services .services-rotator {
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
-    gap: 4px;
+    grid-template-columns: 40px minmax(0, 1fr) 40px;
+    gap: 2px;
   }
 
   #services #cards {
-    min-height: clamp(260px, 70vw, 320px);
+    min-height: clamp(280px, 76vw, 330px);
+  }
+
+  #services #cards > .card {
+    width: min(100%, 340px);
+    margin-inline: auto;
+  }
+
+  #services .card .pic {
+    aspect-ratio: 4 / 3;
+  }
+
+  #services .card .lbl {
+    flex-basis: 52px;
+    min-height: 52px;
+    padding: 8px 6px;
+    font-size: 0.88rem;
   }
 
   #services .services-arrow {
-    width: 44px;
-    height: 44px;
-    font-size: 1.75rem;
+    width: 40px;
+    height: 40px;
+    font-size: 1.55rem;
+  }
+
+  #dpage #cards-all {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  #dpage .card {
+    position: relative;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    border-radius: 14px;
+  }
+
+  #dpage .card .pic {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    object-position: center;
+  }
+
+  #dpage .card .pic svg {
+    width: 52px;
+    height: 52px;
+  }
+
+  #dpage .card .lbl {
+    position: absolute;
+    z-index: 3;
+    inset: auto 0 0;
+    display: flex;
+    flex: 0 0 32px;
+    min-height: 32px;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 5px;
+    border-radius: 0 0 14px 14px;
+    background: linear-gradient(180deg, #f2d7a4, #d1a450);
+    color: #2e1a05;
+    font-size: 0.68rem;
+    line-height: 1.15;
+    text-align: center;
+    text-shadow: none;
+    transform: none;
   }
 }
 
@@ -1117,5 +1285,17 @@ body.chat-open {
     display: flex;
     flex-direction: column;
     justify-content: center;
+  }
+
+  #top > .hero-services > #services,
+  #top > #gallery-preview {
+    min-height: 88vh;
+    min-height: 88svh;
+    min-height: 88dvh;
+  }
+
+  #top > #gallery-preview {
+    border-top: 0;
+    margin-top: -1px;
   }
 }

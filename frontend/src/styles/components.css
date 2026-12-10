@@ -40,7 +40,7 @@
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--content-gap);
   max-width: 1160px;
   margin: 0 auto;
@@ -56,6 +56,7 @@
 }
 
 .album-product-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -105,8 +106,17 @@
   background: #f2d7a4;
 }
 
+.album-product-image::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 42%;
+  background: linear-gradient(transparent, rgba(10, 8, 5, 0.6));
+  content: "";
+  pointer-events: none;
+}
+
 .album-product-photo {
-  min-height: 210px;
+  min-height: 0;
   aspect-ratio: 16 / 9;
   overflow: hidden;
 }
@@ -121,14 +131,99 @@
 
 .album-product-category {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
-  padding: 3px 10px;
+  z-index: 1;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
   border-radius: 999px;
   background: #fff1c1;
   color: #994b00;
-  font-size: 0.75rem;
+  font-size: 0.65rem;
   font-weight: 500;
+  line-height: 1.25;
+}
+
+.album-product-category-compact {
+  display: none;
+}
+
+.album-product-rating {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 215, 0, 0.45);
+  border-radius: 999px;
+  background: rgba(21, 13, 19, 0.82);
+  color: #ffd700;
+  font-size: 0.7rem;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.album-product-carousel {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0 6px 24px;
+  pointer-events: none;
+}
+
+.album-product-carousel-arrow,
+.album-product-carousel-dot {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.album-product-carousel-arrow {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(36, 22, 31, 0.52);
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.album-product-carousel-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 22px;
+  pointer-events: none;
+}
+
+.album-product-carousel-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.album-product-carousel-dot[aria-current="true"] {
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+}
+
+.album-product-carousel-arrow:focus-visible,
+.album-product-carousel-dot:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 .album-product-details {
@@ -144,6 +239,18 @@
   min-height: 2.4em;
   margin: 0;
   padding: 14px var(--card-padding) 8px;
+}
+
+.album-product-subtitle {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  padding: 0 var(--card-padding) 12px;
+  color: #5c3311;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .album-product-actions {
@@ -526,7 +633,7 @@ textarea.bad {
   z-index: 90;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: 12px;
   background: rgba(20, 12, 2, 0.6);
   backdrop-filter: blur(6px);
   visibility: hidden;
@@ -543,21 +650,15 @@ textarea.bad {
 .rvbox {
   position: relative;
   width: 100%;
-  max-width: 420px;
-  max-height: 90dvh;
-  overflow-y: auto;
-  scrollbar-width: none;
+  max-width: 400px;
+  overflow: visible;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 28px;
-  padding: 26px 22px;
+  border-radius: 24px;
+  padding: 18px 20px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   transform: translateY(60px) scale(0.96);
   transition: transform 0.55s cubic-bezier(0.22, 0.8, 0.3, 1);
-}
-
-.rvbox::-webkit-scrollbar {
-  display: none;
 }
 
 #rv.open .rvbox {
@@ -602,8 +703,8 @@ textarea.bad {
 }
 
 .rvbox h3 {
-  font-size: 1.65rem;
-  margin: 16px 0 4px;
+  font-size: 1.5rem;
+  margin: 10px 0 2px;
   line-height: 1.2;
 }
 
@@ -614,14 +715,14 @@ textarea.bad {
 .stars {
   display: flex;
   gap: clamp(4px, 2vw, 10px);
-  margin: 14px 0;
+  margin: 8px 0;
 }
 
 .stars button {
   background: none;
   border: 0;
   padding: 2px 4px;
-  font-size: clamp(2rem, 8vw, 2.5rem);
+  font-size: clamp(1.75rem, 6vw, 2.25rem);
   line-height: 1;
   color: #6f5333;
   cursor: pointer;
@@ -629,24 +730,99 @@ textarea.bad {
 }
 
 .stars button.on {
-  color: var(--gold);
+  color: #ffd700;
   transform: scale(1.08);
 }
 
 .rvbox label {
   display: block;
-  margin: 10px 0 6px;
+  margin: 6px 0 3px;
   font-weight: 500;
 }
 
+.rvbox input,
+.rvbox textarea {
+  padding: 8px 12px;
+}
+
+.rvbox textarea {
+  height: 80px;
+  resize: none;
+}
+
 .rvbox .note {
-  font-size: 0.82rem;
-  margin: 10px 0 6px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  margin: 6px 0 4px;
 }
 
 .rvbox .btn {
   width: 100%;
+  padding: 8px 16px;
   text-align: center;
+}
+
+@media (max-width: 360px) {
+  #rv {
+    padding: 12px;
+  }
+
+  .rvbox {
+    padding: 14px 16px;
+  }
+
+  .rvbox h3 {
+    font-size: 1.3rem;
+  }
+
+  #rvform > p {
+    font-size: 0.9rem;
+  }
+
+  .rvbox textarea {
+    height: 68px;
+  }
+}
+
+@media (max-height: 520px) {
+  #rv {
+    padding: 8px;
+  }
+
+  .rvbox {
+    padding-block: 8px;
+  }
+
+  .rvbox .pill {
+    padding-block: 2px;
+  }
+
+  .rvbox h3 {
+    margin: 6px 0 0;
+  }
+
+  #rvform > p:not(.note) {
+    font-size: 0.82rem;
+    line-height: 1.25;
+  }
+
+  .stars {
+    margin: 4px 0;
+  }
+
+  .rvbox label {
+    margin: 4px 0 2px;
+  }
+
+  .rvbox textarea {
+    height: 48px;
+  }
+
+  .rvbox .note {
+    font-size: 0.72rem;
+    line-height: 1.2;
+    margin: 4px 0 2px;
+  }
 }
 
 .err {
@@ -1268,6 +1444,20 @@ body.intro-revealed .catw {
   margin: 0;
   color: #5c3311;
   line-height: 1.7;
+}
+
+.album-item-detail-subtitle {
+  margin: 0;
+  color: #5c3311;
+  font-weight: 600;
+}
+
+.album-item-detail-key-points {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  color: #5c3311;
 }
 
 .album-item-detail-info .album-product-actions {
@@ -1892,9 +2082,11 @@ footer {
   color: var(--ink);
 }
 
+.album-product-subtitle {
+  color: var(--muted);
+}
+
 .album-product-photo {
-  min-height: 0;
-  aspect-ratio: 4 / 3;
   background: linear-gradient(135deg, #382231, #1a1119);
 }
 
@@ -1931,7 +2123,9 @@ footer {
 }
 
 .album-item-detail-category,
-.album-item-detail-description {
+.album-item-detail-description,
+.album-item-detail-subtitle,
+.album-item-detail-key-points {
   color: var(--muted);
 }
 

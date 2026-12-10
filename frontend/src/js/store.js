@@ -355,15 +355,15 @@ export async function createCategory({ title, colors, file, aspectRatio = "auto"
 
 export async function updateCategoryCover(
   categoryId,
-  { file = null, clearCover = false, aspectRatio = "auto", objectFit = "cover" }
+  { file = null, clearCover = false, aspectRatio = null, objectFit = null }
 ) {
   if (backendOnline) {
     const fd = new FormData();
     if (clearCover) fd.append("clearCover", "true");
+    if (!clearCover && aspectRatio !== null) fd.append("aspectRatio", aspectRatio);
+    if (!clearCover && objectFit !== null) fd.append("objectFit", objectFit);
     if (file) {
       fd.append("media", file);
-      fd.append("aspectRatio", aspectRatio);
-      fd.append("objectFit", objectFit);
     }
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}`, {
       method: "PUT",
@@ -378,9 +378,9 @@ export async function updateCategoryCover(
 
   const current = getCategoryById(categoryId);
   if (!current) return null;
-  if (current.coverMediaId) await deleteMediaFile(current.coverMediaId);
-  let coverMediaId = "";
-  let coverMediaType = "";
+  if ((clearCover || file) && current.coverMediaId) await deleteMediaFile(current.coverMediaId);
+  let coverMediaId = clearCover ? "" : current.coverMediaId || "";
+  let coverMediaType = clearCover ? "" : current.coverMediaType || "";
   if (file && !clearCover) {
     const saved = await saveMediaFile(file);
     coverMediaId = saved.id;
@@ -392,8 +392,8 @@ export async function updateCategoryCover(
           ...c,
           coverMediaId,
           coverMediaType,
-          coverAspectRatio: clearCover ? "" : file ? aspectRatio : c.coverAspectRatio,
-          coverObjectFit: clearCover ? "cover" : file ? objectFit : c.coverObjectFit,
+          coverAspectRatio: clearCover ? "auto" : aspectRatio ?? (file ? "auto" : c.coverAspectRatio),
+          coverObjectFit: clearCover ? "cover" : objectFit ?? (file ? "cover" : c.coverObjectFit),
         }
       : c
   );
@@ -427,20 +427,33 @@ export async function deleteCategory(categoryId) {
   const target = getCategoryById(categoryId);
   if (target?.coverMediaId) await deleteMediaFile(target.coverMediaId);
   for (const item of target?.items || []) {
-    if (item.mediaId) await deleteMediaFile(item.mediaId);
+    await deleteCategoryItemMedia(item);
   }
   state.categories = state.categories.filter((c) => c.id !== categoryId);
   persistLocalMirror();
 }
 
+async function deleteCategoryItemMedia(item) {
+  const mediaIds = new Set([
+    item.mediaId,
+    ...(Array.isArray(item.media) ? item.media.map((media) => media.mediaId) : []),
+  ].filter(Boolean));
+  await Promise.all(Array.from(mediaIds, (id) => deleteMediaFile(id)));
+}
+
 export async function addCategoryItem(
   categoryId,
-  { name, file, aspectRatio = "auto", objectFit = "cover" }
+  { name, files, file, aspectRatio = "auto", objectFit = "cover" }
 ) {
+  const uploadFiles = Array.isArray(files) ? files.filter(Boolean) : file ? [file] : [];
+  if (!uploadFiles.length || uploadFiles.length > 6) {
+    throw new Error("Choose between one and six photos or videos.");
+  }
+
   if (backendOnline) {
     const fd = new FormData();
     fd.append("name", name);
-    fd.append("media", file);
+    uploadFiles.forEach((uploadFile) => fd.append("media", uploadFile));
     fd.append("aspectRatio", aspectRatio);
     fd.append("objectFit", objectFit);
     const res = await fetch(`/api/categories/${encodeURIComponent(categoryId)}/items`, {
@@ -456,12 +469,27 @@ export async function addCategoryItem(
     return item;
   }
 
-  const saved = await saveMediaFile(file);
+  const savedMedia = [];
+  try {
+    for (const uploadFile of uploadFiles) {
+      savedMedia.push(await saveMediaFile(uploadFile));
+    }
+  } catch (error) {
+    await Promise.all(savedMedia.map((media) => deleteMediaFile(media.id)));
+    throw error;
+  }
+  const media = savedMedia.map((saved) => ({
+    mediaId: saved.id,
+    mediaType: saved.mediaType,
+    aspectRatio,
+    objectFit,
+  }));
+  const firstMedia = media[0];
   const item = {
     id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     name,
-    mediaId: saved.id,
-    mediaType: saved.mediaType,
+    ...firstMedia,
+    media,
     aspectRatio,
     objectFit,
     createdAt: new Date().toISOString(),
@@ -473,6 +501,157 @@ export async function addCategoryItem(
   return item;
 }
 
+export async function updateCategoryItem(
+  categoryId,
+  itemId,
+  { name, subtitle = "", keyPoints = [], aspectRatio, objectFit }
+) {
+  const category = getCategoryById(categoryId);
+  const target = (category?.items || []).find((item) => item.id === itemId);
+  if (!target) throw new Error("Decoration item not found.");
+
+  const trimmedName = String(name || "").trim();
+  const trimmedSubtitle = String(subtitle ?? "").trim();
+  const normalizedKeyPoints = Array.isArray(keyPoints)
+    ? keyPoints.map((point) => String(point ?? "").trim()).filter(Boolean)
+    : [];
+  if (!trimmedName || trimmedName.length > 60) {
+    throw new Error("Enter a name between 1 and 60 characters.");
+  }
+  if (trimmedSubtitle.length > 120) {
+    throw new Error("Subtitle must be 120 characters or fewer.");
+  }
+  if (
+    normalizedKeyPoints.length > 5
+    || normalizedKeyPoints.some((point) => point.length > 100)
+  ) {
+    throw new Error("Enter up to 5 key points, each 100 characters or fewer.");
+  }
+  const allowedAspectRatios = ["auto", "16:9", "4:3", "3:2", "1:1", "9:16"];
+  const normalizedAspectRatio = allowedAspectRatios.includes(aspectRatio) ? aspectRatio : "auto";
+  const normalizedObjectFit = objectFit === "contain" ? "contain" : "cover";
+
+  if (backendOnline) {
+    const updatedItem = await apiJson(
+      `/api/categories/${encodeURIComponent(categoryId)}/items/${encodeURIComponent(itemId)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          name: trimmedName,
+          subtitle: trimmedSubtitle,
+          keyPoints: normalizedKeyPoints,
+          aspectRatio: normalizedAspectRatio,
+          objectFit: normalizedObjectFit,
+        }),
+      }
+    );
+    state.categories = state.categories.map((cat) => (
+      cat.id === categoryId
+        ? {
+            ...cat,
+            items: (cat.items || []).map((item) => item.id === itemId ? updatedItem : item),
+          }
+        : cat
+    ));
+    return updatedItem;
+  }
+
+  const updatedItem = {
+    ...target,
+    name: trimmedName,
+    subtitle: trimmedSubtitle,
+    keyPoints: normalizedKeyPoints,
+    aspectRatio: normalizedAspectRatio,
+    objectFit: normalizedObjectFit,
+    ...(Array.isArray(target.media) && target.media.length
+      ? {
+          media: target.media.map((media) => ({
+            ...media,
+            aspectRatio: normalizedAspectRatio,
+            objectFit: normalizedObjectFit,
+          })),
+        }
+      : {}),
+  };
+  state.categories = state.categories.map((cat) => (
+    cat.id === categoryId
+      ? {
+          ...cat,
+          items: (cat.items || []).map((item) => item.id === itemId ? updatedItem : item),
+        }
+      : cat
+  ));
+  persistLocalMirror();
+  return updatedItem;
+}
+
+export async function addCategoryItemMedia(categoryId, itemId, files) {
+  const uploadFiles = Array.from(files || []).filter(Boolean);
+  const category = getCategoryById(categoryId);
+  const target = (category?.items || []).find((item) => item.id === itemId);
+  if (!target) throw new Error("Decoration item not found.");
+  const existingMedia = Array.isArray(target.media) && target.media.length
+    ? target.media
+    : [target];
+  if (!uploadFiles.length || existingMedia.length + uploadFiles.length > 6) {
+    throw new Error("An item carousel can contain up to six photos or videos.");
+  }
+
+  if (backendOnline) {
+    const formData = new FormData();
+    uploadFiles.forEach((uploadFile) => formData.append("media", uploadFile));
+    const response = await fetch(
+      `/api/categories/${encodeURIComponent(categoryId)}/items/${encodeURIComponent(itemId)}/media`,
+      {
+        method: "POST",
+        headers: csrfHeaders(),
+        body: formData,
+      }
+    );
+    if (!response.ok) throw new Error("Could not add photos to this decoration.");
+    const updatedItem = await response.json();
+    state.categories = state.categories.map((cat) => (
+      cat.id === categoryId
+        ? {
+            ...cat,
+            items: (cat.items || []).map((item) => item.id === itemId ? updatedItem : item),
+          }
+        : cat
+    ));
+    return updatedItem;
+  }
+
+  const savedMedia = [];
+  try {
+    for (const uploadFile of uploadFiles) {
+      savedMedia.push(await saveMediaFile(uploadFile));
+    }
+  } catch (error) {
+    await Promise.all(savedMedia.map((media) => deleteMediaFile(media.id)));
+    throw error;
+  }
+  const nextMedia = savedMedia.map((saved) => ({
+    mediaId: saved.id,
+    mediaType: saved.mediaType,
+    aspectRatio: target.aspectRatio,
+    objectFit: target.objectFit,
+  }));
+  const updatedItem = {
+    ...target,
+    media: [...existingMedia, ...nextMedia],
+  };
+  state.categories = state.categories.map((cat) => (
+    cat.id === categoryId
+      ? {
+          ...cat,
+          items: (cat.items || []).map((item) => item.id === itemId ? updatedItem : item),
+        }
+      : cat
+  ));
+  persistLocalMirror();
+  return updatedItem;
+}
+
 export async function removeCategoryItem(categoryId, itemId) {
   if (backendOnline) {
     await apiJson(
@@ -482,7 +661,7 @@ export async function removeCategoryItem(categoryId, itemId) {
   } else {
     const cat = getCategoryById(categoryId);
     const target = (cat?.items || []).find((i) => i.id === itemId);
-    if (target?.mediaId) await deleteMediaFile(target.mediaId);
+    if (target) await deleteCategoryItemMedia(target);
   }
   state.categories = state.categories.map((c) =>
     c.id === categoryId ? { ...c, items: (c.items || []).filter((i) => i.id !== itemId) } : c

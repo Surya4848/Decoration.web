@@ -280,40 +280,53 @@ const SAFE_MEDIA_TYPES = {
 };
 const upload = multer({
   storage,
-  limits: { fileSize: 100 * 1024 * 1024, files: 1 },
+  limits: { fileSize: 100 * 1024 * 1024, files: 6 },
   fileFilter: (_req, file, cb) => {
     const ok = Boolean(SAFE_MEDIA_TYPES[file.mimetype]);
     cb(ok ? null : new Error("Only JPEG, PNG, WebP, GIF, MP4, or WebM files are allowed."), ok);
   },
 });
 
+function requestUploads(req) {
+  return Array.isArray(req.files) ? req.files : req.file ? [req.file] : [];
+}
+
+function deleteRequestUploads(req) {
+  requestUploads(req).forEach((file) => deleteUploadFile(`/uploads/${file.filename}`));
+}
+
 async function validateUploadedMedia(req, res, next) {
-  if (!req.file) {
-    next();
-    return;
-  }
-  const uploadedUrl = `/uploads/${req.file.filename}`;
-  const declaredType = SAFE_MEDIA_TYPES[req.file.mimetype];
-  let detectedType;
-  try {
-    detectedType = await fileTypeFromFile(req.file.path);
-  } catch (error) {
-    deleteUploadFile(uploadedUrl);
-    next(error);
-    return;
-  }
-  const isImageTooLarge = declaredType.category === "image" && req.file.size > 20 * 1024 * 1024;
-  if (!detectedType || detectedType.mime !== req.file.mimetype || isImageTooLarge) {
-    deleteUploadFile(uploadedUrl);
-    logSecurityEvent(req, "upload_rejected");
-    res.status(isImageTooLarge ? 413 : 415).json({
-      error: isImageTooLarge
-        ? "Images must be 20 MB or smaller."
-        : "File contents do not match an allowed image or video type.",
-    });
-    return;
+  for (const file of requestUploads(req)) {
+    const declaredType = SAFE_MEDIA_TYPES[file.mimetype];
+    let detectedType;
+    try {
+      detectedType = await fileTypeFromFile(file.path);
+    } catch (error) {
+      deleteRequestUploads(req);
+      next(error);
+      return;
+    }
+    const isImageTooLarge = declaredType.category === "image" && file.size > 20 * 1024 * 1024;
+    if (!detectedType || detectedType.mime !== file.mimetype || isImageTooLarge) {
+      deleteRequestUploads(req);
+      logSecurityEvent(req, "upload_rejected");
+      res.status(isImageTooLarge ? 413 : 415).json({
+        error: isImageTooLarge
+          ? "Images must be 20 MB or smaller."
+          : "File contents do not match an allowed image or video type.",
+      });
+      return;
+    }
   }
   next();
+}
+
+function deleteItemUploads(item) {
+  const mediaUrls = new Set([
+    item.mediaUrl,
+    ...(Array.isArray(item.media) ? item.media.map((media) => media.mediaUrl) : []),
+  ]);
+  mediaUrls.forEach(deleteUploadFile);
 }
 
 function mediaTypeFromFile(file) {
@@ -625,6 +638,13 @@ app.put("/api/categories/:id", requireAdmin, upload.single("media"), validateUpl
     next.coverMediaType = mediaTypeFromFile(req.file);
     next.coverAspectRatio = aspectRatioFrom(req.body?.aspectRatio);
     next.coverObjectFit = objectFitFrom(req.body?.objectFit);
+  } else if (req.body?.clearCover !== "true") {
+    if (req.body?.aspectRatio !== undefined) {
+      next.coverAspectRatio = aspectRatioFrom(req.body.aspectRatio);
+    }
+    if (req.body?.objectFit !== undefined) {
+      next.coverObjectFit = objectFitFrom(req.body.objectFit);
+    }
   }
 
   db.categories[idx] = next;
@@ -645,7 +665,7 @@ app.delete("/api/categories/:id", requireAdmin, (req, res) => {
   }
 
   deleteUploadFile(target.coverMediaUrl);
-  (target.items || []).forEach((item) => deleteUploadFile(item.mediaUrl));
+  (target.items || []).forEach(deleteItemUploads);
 
   db.categories = db.categories.filter((c) => c.id !== req.params.id);
   writeDb(db);
@@ -653,29 +673,36 @@ app.delete("/api/categories/:id", requireAdmin, (req, res) => {
 });
 
 // Category items (picture / video uploads inside a category)
-app.post("/api/categories/:id/items", requireAdmin, upload.single("media"), validateUploadedMedia, (req, res) => {
+app.post("/api/categories/:id/items", requireAdmin, upload.array("media", 6), validateUploadedMedia, (req, res) => {
   const db = readDb();
   const idx = db.categories.findIndex((c) => c.id === req.params.id);
   if (idx === -1) {
-    if (req.file) deleteUploadFile(`/uploads/${req.file.filename}`);
+    deleteRequestUploads(req);
     res.status(404).json({ error: "Category not found." });
     return;
   }
 
   const name = String(req.body?.name || "").trim();
-  if (!name || !req.file) {
-    if (req.file) deleteUploadFile(`/uploads/${req.file.filename}`);
+  const files = requestUploads(req);
+  if (!name || !files.length) {
+    deleteRequestUploads(req);
     res.status(400).json({ error: "Item name and picture/video file are required." });
     return;
   }
 
+  const aspectRatio = aspectRatioFrom(req.body?.aspectRatio);
+  const objectFit = objectFitFrom(req.body?.objectFit);
+  const media = files.map((file) => ({
+    mediaUrl: `/uploads/${file.filename}`,
+    mediaType: mediaTypeFromFile(file),
+    aspectRatio,
+    objectFit,
+  }));
   const item = {
     id: `item-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
     name,
-    mediaUrl: `/uploads/${req.file.filename}`,
-    mediaType: mediaTypeFromFile(req.file),
-    aspectRatio: aspectRatioFrom(req.body?.aspectRatio),
-    objectFit: objectFitFrom(req.body?.objectFit),
+    ...media[0],
+    media,
     createdAt: new Date().toISOString(),
   };
 
@@ -683,6 +710,128 @@ app.post("/api/categories/:id/items", requireAdmin, upload.single("media"), vali
   cat.items = [item, ...(cat.items || [])];
   writeDb(db);
   res.status(201).json(item);
+});
+
+app.post(
+  "/api/categories/:id/items/:itemId/media",
+  requireAdmin,
+  upload.array("media", 6),
+  validateUploadedMedia,
+  (req, res) => {
+    const db = readDb();
+    const cat = db.categories.find((category) => category.id === req.params.id);
+    if (!cat) {
+      deleteRequestUploads(req);
+      res.status(404).json({ error: "Category not found." });
+      return;
+    }
+
+    const item = (cat.items || []).find((entry) => entry.id === req.params.itemId);
+    if (!item) {
+      deleteRequestUploads(req);
+      res.status(404).json({ error: "Item not found." });
+      return;
+    }
+
+    const files = requestUploads(req);
+    const existingMedia = Array.isArray(item.media) && item.media.length
+      ? item.media
+      : [{
+          mediaUrl: item.mediaUrl,
+          mediaType: item.mediaType,
+          aspectRatio: item.aspectRatio,
+          objectFit: item.objectFit,
+        }];
+    if (!files.length || existingMedia.length + files.length > 6) {
+      deleteRequestUploads(req);
+      res.status(400).json({ error: "An item carousel can contain up to six photos or videos." });
+      return;
+    }
+
+    item.media = [
+      ...existingMedia,
+      ...files.map((file) => ({
+        mediaUrl: `/uploads/${file.filename}`,
+        mediaType: mediaTypeFromFile(file),
+        aspectRatio: item.aspectRatio || "auto",
+        objectFit: objectFitFrom(item.objectFit),
+      })),
+    ];
+    writeDb(db);
+    res.json(item);
+  }
+);
+
+app.put("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
+  const name = String(req.body?.name || "").trim();
+  if (!name || name.length > 60) {
+    res.status(400).json({ error: "Item name must be between 1 and 60 characters." });
+    return;
+  }
+
+  let subtitle;
+  if (req.body?.subtitle !== undefined) {
+    if (typeof req.body.subtitle !== "string" || req.body.subtitle.trim().length > 120) {
+      res.status(400).json({ error: "Subtitle must be 120 characters or fewer." });
+      return;
+    }
+    subtitle = req.body.subtitle.trim();
+  }
+
+  let keyPoints;
+  if (req.body?.keyPoints !== undefined) {
+    if (!Array.isArray(req.body.keyPoints)) {
+      res.status(400).json({ error: "Key points must be an array of up to 5 short strings." });
+      return;
+    }
+    if (
+      req.body.keyPoints.some((point) => typeof point !== "string" || point.trim().length > 100)
+    ) {
+      res.status(400).json({ error: "Each key point must be 100 characters or fewer." });
+      return;
+    }
+    keyPoints = req.body.keyPoints.map((point) => point.trim()).filter(Boolean);
+    if (keyPoints.length > 5) {
+      res.status(400).json({ error: "Enter no more than 5 key points." });
+      return;
+    }
+  }
+
+  const db = readDb();
+  const cat = db.categories.find((category) => category.id === req.params.id);
+  if (!cat) {
+    res.status(404).json({ error: "Category not found." });
+    return;
+  }
+  const itemIndex = (cat.items || []).findIndex((item) => item.id === req.params.itemId);
+  if (itemIndex === -1) {
+    res.status(404).json({ error: "Item not found." });
+    return;
+  }
+
+  const item = cat.items[itemIndex];
+  const aspectRatio = aspectRatioFrom(req.body?.aspectRatio);
+  const objectFit = objectFitFrom(req.body?.objectFit);
+  const updatedItem = {
+    ...item,
+    name,
+    ...(subtitle !== undefined ? { subtitle } : {}),
+    ...(keyPoints !== undefined ? { keyPoints } : {}),
+    aspectRatio,
+    objectFit,
+    ...(Array.isArray(item.media) && item.media.length
+      ? {
+          media: item.media.map((media) => ({
+            ...media,
+            aspectRatio,
+            objectFit,
+          })),
+        }
+      : {}),
+  };
+  cat.items[itemIndex] = updatedItem;
+  writeDb(db);
+  res.json(updatedItem);
 });
 
 app.delete("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
@@ -697,7 +846,7 @@ app.delete("/api/categories/:id/items/:itemId", requireAdmin, (req, res) => {
     res.status(404).json({ error: "Item not found." });
     return;
   }
-  deleteUploadFile(target.mediaUrl);
+  deleteItemUploads(target);
   cat.items = (cat.items || []).filter((i) => i.id !== req.params.itemId);
   writeDb(db);
   res.json({ ok: true });

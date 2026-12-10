@@ -202,18 +202,42 @@ nav.icons a[hidden] {
 }
 
 #menu {
-  display: none;
+  display: flex;
+  flex-direction: column;
   position: fixed;
-  inset: calc(58px + env(safe-area-inset-top, 0px)) 0 auto 0;
-  background: var(--bg);
+  inset: calc(58px + env(safe-area-inset-top, 0px)) 12px auto auto;
+  width: min(280px, calc(100vw - 24px));
+  max-height: 0;
+  overflow: hidden;
+  background: rgba(10, 8, 5, 0.96);
   z-index: 19;
-  padding: 8px 20px 16px;
-  border-top: 1px solid var(--line);
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 16px;
   box-shadow: var(--shadow);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(-8px) scale(0.98);
+  transform-origin: top right;
+  transition:
+    max-height 260ms ease,
+    opacity 180ms ease,
+    transform 220ms ease,
+    padding 220ms ease,
+    border-color 220ms ease,
+    visibility 0s linear 220ms;
 }
 
 #menu.open {
-  display: block;
+  max-height: 320px;
+  padding: 8px 16px 12px;
+  border-color: var(--line);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
 }
 
 #menu a {

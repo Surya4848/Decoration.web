@@ -172,6 +172,151 @@ test("API enforces same-origin writes, admin CSRF, route access, and upload sign
   assert.equal(removedOwnerPhoto.status, 200);
   assert.equal((await removedOwnerPhoto.json()).ownerPhotoUrl, "");
 
+  const carouselUpload = new FormData();
+  carouselUpload.set("name", "Carousel test");
+  carouselUpload.set("aspectRatio", "16:9");
+  carouselUpload.set("objectFit", "cover");
+  const validPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/r9sAAAAASUVORK5CYII=",
+    "base64"
+  );
+  const uploadedCategoryCover = new FormData();
+  uploadedCategoryCover.set("aspectRatio", "16:9");
+  uploadedCategoryCover.set("objectFit", "cover");
+  uploadedCategoryCover.append("media", new Blob([validPng], { type: "image/png" }), "cover.png");
+  const coverUploadResponse = await fetch(`${origin}/api/categories/cat-premium-decorations`, {
+    method: "PUT",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: uploadedCategoryCover,
+  });
+  assert.equal(coverUploadResponse.status, 200);
+  const uploadedCover = await coverUploadResponse.json();
+  const coverFilePath = path.join(tempDir, "uploads", path.basename(uploadedCover.coverMediaUrl));
+  assert.ok(fs.existsSync(coverFilePath));
+
+  const coverSettings = new FormData();
+  coverSettings.set("aspectRatio", "auto");
+  coverSettings.set("objectFit", "contain");
+  const coverSettingsResponse = await fetch(`${origin}/api/categories/cat-premium-decorations`, {
+    method: "PUT",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: coverSettings,
+  });
+  assert.equal(coverSettingsResponse.status, 200);
+  const updatedCoverSettings = await coverSettingsResponse.json();
+  assert.equal(updatedCoverSettings.coverMediaUrl, uploadedCover.coverMediaUrl);
+  assert.equal(updatedCoverSettings.coverAspectRatio, "auto");
+  assert.equal(updatedCoverSettings.coverObjectFit, "contain");
+  assert.ok(fs.existsSync(coverFilePath));
+
+  carouselUpload.append("media", new Blob([validPng], { type: "image/png" }), "photo-1.png");
+  carouselUpload.append("media", new Blob([validPng], { type: "image/png" }), "photo-2.png");
+  const uploadedCarouselItem = await fetch(`${origin}/api/categories/cat-premium-decorations/items`, {
+    method: "POST",
+    headers: {
+      Origin: origin,
+      Cookie: cookieHeader,
+      "X-CSRF-Token": csrfToken,
+    },
+    body: carouselUpload,
+  });
+  assert.equal(uploadedCarouselItem.status, 201);
+  const carouselItem = await uploadedCarouselItem.json();
+  assert.equal(carouselItem.media.length, 2);
+  assert.equal(carouselItem.mediaUrl, carouselItem.media[0].mediaUrl);
+
+  const editedCarouselResponse = await fetch(
+    `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}`,
+    {
+      method: "PUT",
+      headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({
+        name: "Updated carousel",
+        subtitle: "Signature floral stage",
+        keyPoints: ["Fresh flowers", "Custom colors"],
+        aspectRatio: "4:3",
+        objectFit: "contain",
+      }),
+    }
+  );
+  assert.equal(editedCarouselResponse.status, 200);
+  const editedCarouselItem = await editedCarouselResponse.json();
+  assert.equal(editedCarouselItem.name, "Updated carousel");
+  assert.equal(editedCarouselItem.subtitle, "Signature floral stage");
+  assert.deepEqual(editedCarouselItem.keyPoints, ["Fresh flowers", "Custom colors"]);
+  assert.equal(editedCarouselItem.aspectRatio, "4:3");
+  assert.equal(editedCarouselItem.objectFit, "contain");
+  assert.ok(editedCarouselItem.media.every((media) =>
+    media.aspectRatio === "4:3" && media.objectFit === "contain"
+  ));
+
+  const invalidItemEdit = await fetch(
+    `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}`,
+    {
+      method: "PUT",
+      headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ name: " " }),
+    }
+  );
+  assert.equal(invalidItemEdit.status, 400);
+
+  const invalidKeyPoints = await fetch(
+    `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}`,
+    {
+      method: "PUT",
+      headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({
+        name: "Updated carousel",
+        keyPoints: ["1", "2", "3", "4", "5", "6"],
+      }),
+    }
+  );
+  assert.equal(invalidKeyPoints.status, 400);
+
+  const appendCarouselPhoto = new FormData();
+  appendCarouselPhoto.append("media", new Blob([validPng], { type: "image/png" }), "photo-3.png");
+  const updatedCarouselResponse = await fetch(
+    `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}/media`,
+    {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        Cookie: cookieHeader,
+        "X-CSRF-Token": csrfToken,
+      },
+      body: appendCarouselPhoto,
+    }
+  );
+  assert.equal(updatedCarouselResponse.status, 200);
+  const updatedCarouselItem = await updatedCarouselResponse.json();
+  assert.equal(updatedCarouselItem.media.length, 3);
+
+  const carouselFilePaths = carouselItem.media.map((media) =>
+    path.join(tempDir, "uploads", path.basename(media.mediaUrl))
+  );
+  carouselFilePaths.push(
+    path.join(tempDir, "uploads", path.basename(updatedCarouselItem.media[2].mediaUrl))
+  );
+  assert.ok(carouselFilePaths.every((filePath) => fs.existsSync(filePath)));
+
+  const removedCarouselItem = await fetch(
+    `${origin}/api/categories/cat-premium-decorations/items/${carouselItem.id}`,
+    {
+      method: "DELETE",
+      headers: { ...adminCookies, "X-CSRF-Token": csrfToken },
+    }
+  );
+  assert.equal(removedCarouselItem.status, 200);
+  assert.ok(carouselFilePaths.every((filePath) => !fs.existsSync(filePath)));
+
   const fakeImage = new FormData();
   fakeImage.set("title", "Spoofed image");
   fakeImage.set("media", new Blob(["not an image"], { type: "image/png" }), "spoof.png");

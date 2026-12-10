@@ -1,5 +1,5 @@
 import { getMediaRecord } from "./mediaDb.js";
-import { getCategories, getSettings } from "./store.js";
+import { getAllReviews, getCategories, getSettings } from "./store.js";
 import { openWhatsApp } from "./utils.js";
 
 function bindTilt(element, strength = 6) {
@@ -427,7 +427,7 @@ export function initGallery() {
         category: cat.title,
         categoryId: cat.id,
         title: item.name || cat.title,
-        description: item.description || "",
+        description: item.description || item.subtitle || "",
         colors: cat.colors,
         mediaRef: {
           url: item.mediaUrl,
@@ -504,6 +504,14 @@ export function initGallery() {
     masonEl.innerHTML = "";
     const isPremiumAlbum = cat.id === "cat-premium-decorations";
     masonEl.classList.toggle("premium-album-products", isPremiumAlbum);
+    const ratings = isPremiumAlbum
+      ? getAllReviews()
+        .map((review) => Number(review.r))
+        .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5)
+      : [];
+    const averageRating = ratings.length
+      ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length
+      : null;
     const uploaded = cat.items || [];
     if (uploaded.length) {
       uploaded.forEach((item) => {
@@ -513,7 +521,12 @@ export function initGallery() {
         const openButton = document.createElement("a");
         openButton.href = "#album-item-detail";
         openButton.className = "album-product-open";
-        openButton.setAttribute("aria-label", `View details for ${item.name}`);
+        const accessibleLabel = [`View details for ${item.name}`];
+        if (isPremiumAlbum) accessibleLabel.push("Premium Decoration");
+        if (averageRating !== null) {
+          accessibleLabel.push(`Average customer rating ${averageRating.toFixed(1)} out of 5`);
+        }
+        openButton.setAttribute("aria-label", accessibleLabel.join(". "));
         openButton.addEventListener("click", (event) => {
           event.preventDefault();
           activeAlbumItemTrigger = openButton;
@@ -527,28 +540,119 @@ export function initGallery() {
         mediaFrame.title = item.name;
         mediaFrame.dataset.title = item.name;
         mediaFrame.dataset.category = cat.title;
-        mediaFrame.dataset.description = item.description || "";
-        attachMediaToElement(mediaFrame, {
-          url: item.mediaUrl,
-          id: item.mediaId,
-          mediaType: item.mediaType,
-          aspectRatio: isPremiumAlbum ? "16:9" : item.aspectRatio,
-          objectFit: item.objectFit,
-        });
+        mediaFrame.dataset.description = item.description || item.subtitle || "";
+        const mediaSlides = (Array.isArray(item.media) && item.media.length ? item.media : [item])
+          .map((media) => ({
+            url: media.url || media.mediaUrl || "",
+            id: media.id || media.mediaId || "",
+            mediaType: media.mediaType || item.mediaType || "image",
+            aspectRatio: isPremiumAlbum ? "16:9" : media.aspectRatio || item.aspectRatio,
+            objectFit: media.objectFit || item.objectFit,
+          }))
+          .filter((media) => media.url || media.id);
+        let activeMediaIndex = 0;
+        let mediaRenderSequence = 0;
+        let carouselDots = [];
+        function showAlbumMedia(index) {
+          if (!mediaSlides.length) return;
+          activeMediaIndex = (index + mediaSlides.length) % mediaSlides.length;
+          const media = mediaSlides[activeMediaIndex];
+          const renderSequence = ++mediaRenderSequence;
+          if (media.url) {
+            attachMediaToElement(mediaFrame, media);
+          } else {
+            getMediaRecord(media.id).then((record) => {
+              if (!record || renderSequence !== mediaRenderSequence) return;
+              renderMediaInto(mediaFrame, record.url, record.mediaType, "cover", media);
+            });
+          }
+          carouselDots.forEach((dot, dotIndex) => {
+            dot.setAttribute("aria-current", String(dotIndex === activeMediaIndex));
+          });
+        }
+        showAlbumMedia(0);
         const categoryLabel = document.createElement("span");
         categoryLabel.className = "album-product-category";
-        categoryLabel.textContent = cat.title;
+        if (isPremiumAlbum) {
+          categoryLabel.classList.add("album-product-category-premium");
+          const fullLabel = document.createElement("span");
+          fullLabel.className = "album-product-category-full";
+          fullLabel.textContent = "Premium Decoration";
+          const compactLabel = document.createElement("span");
+          compactLabel.className = "album-product-category-compact";
+          compactLabel.textContent = "Premium";
+          categoryLabel.append(fullLabel, compactLabel);
+        } else {
+          categoryLabel.textContent = cat.title;
+        }
         imageArea.append(mediaFrame, categoryLabel);
+        if (averageRating !== null) {
+          const ratingStars = document.createElement("span");
+          ratingStars.className = "album-product-rating";
+          ratingStars.setAttribute("aria-hidden", "true");
+          ratingStars.textContent = `★ ${averageRating.toFixed(1)}`;
+          imageArea.appendChild(ratingStars);
+        }
         openButton.append(imageArea);
+        let carouselControls = null;
+        if (mediaSlides.length > 1) {
+          carouselControls = document.createElement("div");
+          carouselControls.className = "album-product-carousel";
+          carouselControls.setAttribute("role", "group");
+          carouselControls.setAttribute("aria-label", `Photos of ${item.name}`);
+
+          const previousButton = document.createElement("button");
+          previousButton.type = "button";
+          previousButton.className = "album-product-carousel-arrow";
+          previousButton.setAttribute("aria-label", `Previous photo of ${item.name}`);
+          previousButton.textContent = "‹";
+          previousButton.addEventListener("click", () => {
+            showAlbumMedia(activeMediaIndex - 1);
+          });
+
+          const dotGroup = document.createElement("div");
+          dotGroup.className = "album-product-carousel-dots";
+          dotGroup.setAttribute("role", "group");
+          dotGroup.setAttribute("aria-label", `Choose a photo of ${item.name}`);
+          carouselDots = mediaSlides.map((_, index) => {
+            const dot = document.createElement("button");
+            dot.type = "button";
+            dot.className = "album-product-carousel-dot";
+            dot.setAttribute("aria-label", `Photo ${index + 1} of ${mediaSlides.length}`);
+            dot.addEventListener("click", () => showAlbumMedia(index));
+            dotGroup.appendChild(dot);
+            return dot;
+          });
+          carouselDots[activeMediaIndex].setAttribute("aria-current", "true");
+
+          const nextButton = document.createElement("button");
+          nextButton.type = "button";
+          nextButton.className = "album-product-carousel-arrow";
+          nextButton.setAttribute("aria-label", `Next photo of ${item.name}`);
+          nextButton.textContent = "›";
+          nextButton.addEventListener("click", () => {
+            showAlbumMedia(activeMediaIndex + 1);
+          });
+
+          carouselControls.append(previousButton, dotGroup, nextButton);
+        }
 
         const details = document.createElement("div");
         details.className = "album-product-details";
         const title = document.createElement("h3");
         title.textContent = item.name;
         openButton.append(title);
+        if (item.subtitle) {
+          const subtitle = document.createElement("p");
+          subtitle.className = "album-product-subtitle";
+          subtitle.textContent = item.subtitle;
+          openButton.append(subtitle);
+        }
 
         details.append(createAlbumActions(cat, item));
-        card.append(openButton, details);
+        card.append(openButton);
+        if (carouselControls) card.appendChild(carouselControls);
+        card.appendChild(details);
         bindTilt(card, 4);
         masonEl.appendChild(card);
       });
@@ -633,7 +737,7 @@ export function initGallery() {
     });
     image.dataset.title = item.name;
     image.dataset.category = cat.title;
-    image.dataset.description = item.description || "";
+    image.dataset.description = item.description || item.subtitle || "";
     image.addEventListener("click", () => {
       const photos = Array.from(masonEl.querySelectorAll(".album-product-photo"));
       const itemIndex = (cat.items || []).findIndex((entry) => entry.id === item.id);
@@ -651,14 +755,33 @@ export function initGallery() {
     title.tabIndex = -1;
     title.textContent = item.name;
 
+    info.append(category, title);
+    if (item.subtitle) {
+      const subtitle = document.createElement("p");
+      subtitle.className = "album-item-detail-subtitle";
+      subtitle.textContent = item.subtitle;
+      info.appendChild(subtitle);
+    }
     if (item.description) {
       const description = document.createElement("p");
       description.className = "album-item-detail-description";
       description.textContent = item.description;
-      info.append(category, title, description, createAlbumActions(cat, item, true));
-    } else {
-      info.append(category, title, createAlbumActions(cat, item, true));
+      info.appendChild(description);
     }
+    const keyPoints = Array.isArray(item.keyPoints)
+      ? item.keyPoints.filter((point) => typeof point === "string").map((point) => point.trim()).filter(Boolean)
+      : [];
+    if (keyPoints.length) {
+      const pointsList = document.createElement("ul");
+      pointsList.className = "album-item-detail-key-points";
+      keyPoints.forEach((point) => {
+        const pointElement = document.createElement("li");
+        pointElement.textContent = point;
+        pointsList.appendChild(pointElement);
+      });
+      info.appendChild(pointsList);
+    }
+    info.appendChild(createAlbumActions(cat, item, true));
     detailCard.append(image, info);
     bindTilt(detailCard, 3);
     albumItemDetailEl.replaceChildren(detailCard);
@@ -820,7 +943,13 @@ export function initGallery() {
     const rotator = cardsEl.closest(".services-carousel");
     function scheduleNext() {
       window.clearTimeout(timer);
-      if (reducedMotion || paused || transitioning || !isVisible || document.hidden) return;
+      const overlayOpen = dpageEl.classList.contains("open")
+        || gpageEl.classList.contains("open")
+        || albumEl.classList.contains("open")
+        || location.hash === "#decorations"
+        || location.hash === "#gallery"
+        || location.hash === "#albums";
+      if (reducedMotion || paused || transitioning || !isVisible || document.hidden || overlayOpen) return;
       timer = window.setTimeout(() => advance(1), 3240);
     }
 
@@ -878,6 +1007,10 @@ export function initGallery() {
       if (!rotator.contains(event.relatedTarget)) resume();
     });
     document.addEventListener("visibilitychange", scheduleNext);
+    window.addEventListener("hashchange", () => {
+      window.clearTimeout(timer);
+      window.requestAnimationFrame(scheduleNext);
+    });
     const visibilityObserver = new IntersectionObserver((entries) => {
       isVisible = entries.some((entry) => entry.isIntersecting);
       if (!isVisible) {
