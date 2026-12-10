@@ -39,15 +39,9 @@ if (!["development", "test", "production"].includes(nodeEnv)) {
   throw new Error("NODE_ENV must be development, test, or production.");
 }
 
-const tlsKeyPath = process.env.TLS_KEY_PATH || "";
-const tlsCertPath = process.env.TLS_CERT_PATH || "";
-if (Boolean(tlsKeyPath) !== Boolean(tlsCertPath)) {
-  throw new Error("TLS_KEY_PATH and TLS_CERT_PATH must be configured together.");
-}
-
 const trustProxy = parseTrustProxy(process.env.TRUST_PROXY || "");
-if (nodeEnv === "production" && !tlsKeyPath && !trustProxy) {
-  throw new Error("Production requires TLS_KEY_PATH/TLS_CERT_PATH or a trusted HTTPS reverse proxy.");
+if (nodeEnv === "production" && !trustProxy) {
+  throw new Error("Production requires a trusted HTTPS reverse proxy.");
 }
 
 const adminSetupKey = process.env.ADMIN_SETUP_KEY || "";
@@ -74,10 +68,8 @@ const publicOrigin = parseSecureOrigin(process.env.PUBLIC_ORIGIN || "", nodeEnv 
 export const config = {
   nodeEnv,
   port: parsePort(process.env.PORT),
-  host: process.env.HOST || "127.0.0.1",
+  host: process.env.HOST || (nodeEnv === "production" ? "0.0.0.0" : "127.0.0.1"),
   trustProxy,
-  tlsKeyPath,
-  tlsCertPath,
   publicOrigin,
   smtpHost,
   smtpPort: parsePort(process.env.SMTP_PORT || "587"),

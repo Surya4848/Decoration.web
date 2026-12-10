@@ -11,7 +11,7 @@ process.env.ADMIN_AUTH_FILE = path.join(tempDir, "admin-auth.json");
 process.env.DB_DIR = path.join(tempDir, "data");
 process.env.UPLOADS_DIR = path.join(tempDir, "uploads");
 process.env.ADMIN_SETUP_KEY = "";
-for (const key of ["TRUST_PROXY", "TLS_KEY_PATH", "TLS_CERT_PATH", "PUBLIC_ORIGIN"]) delete process.env[key];
+for (const key of ["TRUST_PROXY", "PUBLIC_ORIGIN"]) delete process.env[key];
 
 const { app } = await import("../server.js");
 

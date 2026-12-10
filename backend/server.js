@@ -1,6 +1,5 @@
 import fs from "node:fs";
-import http from "node:http";
-import https from "node:https";
+
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
@@ -981,15 +980,9 @@ app.use((err, req, res, _next) => {
   });
 });
 
-const listener = config.tlsKeyPath
-  ? https.createServer({
-      key: fs.readFileSync(config.tlsKeyPath),
-      cert: fs.readFileSync(config.tlsCertPath),
-    }, app)
-  : http.createServer(app);
-
+let listener;
 if (config.nodeEnv !== "test") {
-  listener.listen(config.port, config.host, () => {
+  listener = app.listen(config.port, config.host, () => {
     console.log(`Backend listening on ${config.host}:${config.port}.`);
   });
 }

@@ -7,7 +7,7 @@ const backendDir = path.resolve(import.meta.dirname, "..");
 
 function importConfig(overrides) {
   const env = { ...process.env, ...overrides };
-  for (const key of ["TRUST_PROXY", "PUBLIC_ORIGIN", "TLS_KEY_PATH", "TLS_CERT_PATH", "ADMIN_SETUP_KEY"]) {
+  for (const key of ["TRUST_PROXY", "PUBLIC_ORIGIN", "ADMIN_SETUP_KEY"]) {
     if (!(key in overrides)) delete env[key];
   }
   return spawnSync(process.execPath, ["--input-type=module", "-e", 'import("./config.js")'], {
@@ -20,7 +20,7 @@ function importConfig(overrides) {
 test("production config requires HTTPS and a strong setup key", () => {
   const insecure = importConfig({ NODE_ENV: "production", PORT: "3010" });
   assert.notEqual(insecure.status, 0);
-  assert.match(insecure.stderr, /requires TLS_KEY_PATH\/TLS_CERT_PATH or a trusted HTTPS reverse proxy/);
+  assert.match(insecure.stderr, /requires a trusted HTTPS reverse proxy/);
 
   const invalidOrigin = importConfig({
     NODE_ENV: "production",
