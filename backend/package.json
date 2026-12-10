@@ -6,8 +6,8 @@
   "description": "Backend API and media upload server for Jk.orchid Decor",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js",
-    "dev": "node server.js"
-    "admin:configure": "node --env-file=.env configure-admin.js",
+    "dev": "node server.js",
+    "admin:configure": "node --env-file-if-exists=.env configure-admin.js",
     "test": "node --test"
   },
   "dependencies": {
