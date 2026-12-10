@@ -72,11 +72,15 @@ app.use((req, res, next) => {
   }
   if (!isSafeMethod(req.method)) {
     const origin = req.get("origin");
-    let expectedOrigin = "";
-    try {
-      expectedOrigin = requestOrigin(req);
-    } catch {
-      expectedOrigin = "";
+    // In production, trust the configured public frontend origin. This keeps
+    // same-origin checks correct when Vercel proxies /api requests to Render.
+    let expectedOrigin = config.publicOrigin;
+    if (!expectedOrigin) {
+      try {
+        expectedOrigin = requestOrigin(req);
+      } catch {
+        expectedOrigin = "";
+      }
     }
     if (!origin || origin !== expectedOrigin || req.get("sec-fetch-site") === "cross-site") {
       logSecurityEvent(req, "cross_origin_write_rejected");

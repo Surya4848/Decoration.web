@@ -66,4 +66,28 @@ test("production backend rejects plain HTTP and emits HSTS behind trusted HTTPS 
   const forwardedHttps = await fetch(url, { headers: { "X-Forwarded-Proto": "https" } });
   assert.equal(forwardedHttps.status, 200);
   assert.match(forwardedHttps.headers.get("strict-transport-security"), /max-age=/);
+
+  const allowedWrite = await fetch(url.replace("/api/health", "/api/inquiries"), {
+    method: "POST",
+    headers: {
+      Origin: "https://example.test",
+      "X-Forwarded-Proto": "https",
+      "X-Forwarded-Host": "backend.onrender.com",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name: "Proxy Test", phone: "9876543210" }),
+  });
+  assert.equal(allowedWrite.status, 201);
+
+  const rejectedWrite = await fetch(url.replace("/api/health", "/api/inquiries"), {
+    method: "POST",
+    headers: {
+      Origin: "https://attacker.example",
+      "X-Forwarded-Proto": "https",
+      "X-Forwarded-Host": "backend.onrender.com",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ name: "Blocked Test", phone: "9876543210" }),
+  });
+  assert.equal(rejectedWrite.status, 403);
 });

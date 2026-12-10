@@ -27,6 +27,15 @@ To configure or replace the admin login from `backend/.env`, set `ADMIN_NAME`, `
 - Uploads accept JPEG, PNG, WebP, GIF, MP4, or WebM, verify file signatures, cap images at 20 MB and videos at 100 MB. Password reset uses single-use 15-minute tokens; configure SMTP settings in `.env` before enabling email reset in production.
 - The backend uses only one local process by default. It does not configure a database encryption key or external log service; deployments handling sensitive customer data should use encrypted storage/backups and managed monitoring.
 
+### Deploy the frontend to Vercel with the Render backend
+
+- Set the Vercel project's **Root Directory** to `frontend`.
+- Use `npm run build` as the build command and `dist` as the output directory.
+- `frontend/vercel.json` forwards `/api/*` and `/uploads/*` to `https://decoration-web.onrender.com`, so the browser uses one same-origin Vercel URL for pages, API requests, and uploaded media.
+- In the Render service, set `PUBLIC_ORIGIN` to the stable production domain listed in **Vercel → Project → Settings → Domains** (not a one-off preview/deployment URL). The backend uses this configured origin for production write-request validation.
+- Keep `NODE_ENV=production`, `HOST=0.0.0.0`, `TRUST_PROXY=1`, and a unique `ADMIN_SETUP_KEY` of at least 32 characters in Render. Do not put backend secrets in Vercel or commit `.env`.
+- After deploying, verify `https://YOUR-PRODUCTION-DOMAIN/api/health` returns `{"ok":true}` and test an inquiry submission plus an admin sign-in.
+
 ### 2. Start the Frontend (`http://localhost:4173`)
 
 ```bash

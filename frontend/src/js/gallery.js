@@ -1084,31 +1084,42 @@ export function initGallery() {
           colors: cat.colors,
           tile: null,
         }));
-    import("./helix3d.js")
-      .then(({ mountGalleryHelix }) => {
-        const mounted = mountGalleryHelix(helixStage, helixItems, (item, index) => {
-          isHelixLightboxOpen = true;
-          helixStage.appendChild(lb);
-          lb.classList.add("gallery-helix-lightbox");
-          if (item.tile) {
-            openLightbox(gal2El, index);
-          } else {
-            const tile = document.createElement("div");
-            tile.dataset.title = item.title;
-            tile.dataset.category = item.category || "";
-            tile.style.background = `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})`;
-            openLightbox([tile], 0);
+    const loadGalleryHelix = () => {
+      import("./helix3d.js")
+        .then(({ mountGalleryHelix }) => {
+          const mounted = mountGalleryHelix(helixStage, helixItems, (item, index) => {
+            isHelixLightboxOpen = true;
+            helixStage.appendChild(lb);
+            lb.classList.add("gallery-helix-lightbox");
+            if (item.tile) {
+              openLightbox(gal2El, index);
+            } else {
+              const tile = document.createElement("div");
+              tile.dataset.title = item.title;
+              tile.dataset.category = item.category || "";
+              tile.style.background = `linear-gradient(135deg, ${item.colors[0]}, ${item.colors[1]})`;
+              openLightbox([tile], 0);
+            }
+          });
+          if (!mounted) {
+            helixStage.classList.add("is-fallback");
+            galEl.classList.add("is-fallback");
           }
-        });
-        if (!mounted) {
+        })
+        .catch(() => {
           helixStage.classList.add("is-fallback");
           galEl.classList.add("is-fallback");
-        }
-      })
-      .catch(() => {
-        helixStage.classList.add("is-fallback");
-        galEl.classList.add("is-fallback");
-      });
+        });
+    };
+
+    // Keep the Three.js bundle out of the initial page load until the showcase is near view.
+    const helixLoader = new IntersectionObserver((entries, observer) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        loadGalleryHelix();
+      }
+    }, { rootMargin: "320px 0px" });
+    helixLoader.observe(helixStage);
   }
 
   const cardObserver = new IntersectionObserver(
